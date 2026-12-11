@@ -30,6 +30,7 @@ const CONTROL_CENTER_PORT = Number(process.env.CONTROL_CENTER_PORT || 8090);
 const PUBLIC_PORT = Number(process.env.PORT || 3000);
 
 let servicesReady = false;
+let startupError = null;
 let cc = null;
 
 function proxyRequest(req, res, targetPort, targetPath) {
@@ -62,11 +63,17 @@ const gateway = http.createServer((req, res) => {
 
   if (!servicesReady) {
     if (pathname === '/health') {
-      res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ status: 'STARTING', service: 'youpi-pg-hostinger' }));
+      res.writeHead(startupError ? 500 : 200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        status: startupError ? 'ERROR' : 'STARTING',
+        service: 'youpi-pg-hostinger',
+        ...(startupError ? { error: startupError } : {})
+      }));
     }
     res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' });
-    return res.end('YouPI-PG services are starting up, please refresh in a few seconds...');
+    return res.end(startupError
+      ? `YouPI-PG startup error: ${startupError}`
+      : 'YouPI-PG services are starting up, please refresh in a few seconds...');
   }
 
   if (
@@ -93,19 +100,25 @@ const gateway = http.createServer((req, res) => {
 });
 
 // Listen FIRST so LiteSpeed lsnode.js attaches to this gateway server!
-gateway.listen(PUBLIC_PORT, '0.0.0.0', async () => {
+gateway.listen(PUBLIC_PORT, '0.0.0.0', () => {
   console.log(`🟢 Hostinger Gateway listening on port ${PUBLIC_PORT}`);
+});
+
+// Boot internal services immediately (independent of listen callback in case lsnode.js wraps it)
+(async () => {
   try {
     console.log('🚀 Starting YOUPI PG V2 internal services...');
+    fs.mkdirSync(path.dirname(process.env.SQLITE_DB_PATH), { recursive: true });
     runMigrations();
     cc = await startControlCenter();
     await cc.processManager.startAll();
     servicesReady = true;
     console.log(`[✓] Internal services ready (API:${PAYMENT_API_PORT}, Checkout:${CHECKOUT_PORTAL_PORT}, Admin:${MERCHANT_ADMIN_PORT})`);
   } catch (err) {
+    startupError = err?.message || String(err);
     console.error('❌ Failed to start internal services:', err);
   }
-});
+})();
 
 const shutdown = async () => {
   gateway.close();
