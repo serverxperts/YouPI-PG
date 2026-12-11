@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isValidVpa, validateOutboundWebhookUrl } from '../packages/common/src/index.js';
+import { hashApiKey } from '../packages/db/src/repositories/merchant.repository.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -233,7 +234,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       const accountId = crypto.randomUUID();
       const merchantId = crypto.randomUUID();
       const apiKey = `ap_live_${crypto.randomBytes(20).toString('hex')}`;
-      const apiKeyHash = crypto.createHash('sha256').update(apiKey).digest('hex');
+      const apiKeyHash = hashApiKey(apiKey);
       const webhookSecret = crypto.randomBytes(32).toString('hex');
       const slugBase = businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'merchant';
       const slug = `${slugBase}-${crypto.randomBytes(3).toString('hex')}`;
