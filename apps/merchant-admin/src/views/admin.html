@@ -128,6 +128,7 @@
 
     [data-theme="dark"] {
       --theme: dark;
+      color-scheme: dark;
 
       --bg: #0b0f0e;
       --bg-header: #070a09;
@@ -325,6 +326,15 @@
     .header-quick-stats select {
       min-width: 170px;
       max-width: 240px;
+      color: #f4f8f6;
+      background-color: #121917;
+    }
+
+    [data-theme="dark"] select,
+    [data-theme="dark"] select option,
+    header select option {
+      background-color: #121917;
+      color: #f4f8f6;
     }
 
 
