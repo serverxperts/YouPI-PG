@@ -127,6 +127,32 @@ export function resolveRuntimeUrls(options = {}) {
   }
 
   if (mode === 'production') {
+    const singleOrigin = (process.env.YOUPI_SINGLE_ORIGIN_URL || '').trim().replace(/\/+$/, '');
+    if (singleOrigin) {
+      let host = singleOrigin.replace(/^https?:\/\//, '');
+      const routes = [
+        { role: 'checkout', name: 'Checkout', publicHostname: host, publicUrl: singleOrigin, serviceUrl: singleOrigin, port: SERVICE_PORTS.CHECKOUT, purpose: 'Customer checkout / checkout portal', optional: false },
+        { role: 'api', name: 'Payment API', publicHostname: host, publicUrl: singleOrigin, serviceUrl: singleOrigin, port: SERVICE_PORTS.API, purpose: 'Payment API / merchant API / SSE / observer ingestion', optional: false },
+        { role: 'admin', name: 'Merchant Admin', publicHostname: host, publicUrl: `${singleOrigin}/admin`, serviceUrl: `${singleOrigin}/admin`, port: SERVICE_PORTS.ADMIN, purpose: 'Merchant/Admin panel', optional: false }
+      ];
+      return {
+        mode: 'production',
+        isProduction: true,
+        domain: host,
+        prefix,
+        routes,
+        checkoutUrl: singleOrigin,
+        checkoutHostname: host,
+        apiUrl: singleOrigin,
+        apiHostname: host,
+        adminUrl: `${singleOrigin}/admin`,
+        adminHostname: host,
+        gmailUrl: singleOrigin,
+        gmailHostname: host,
+        storeUrl: singleOrigin,
+        storeHostname: host
+      };
+    }
 
     const routes = deriveCloudflareRoutes({ domain, prefix });
     const getRoute = (role) => routes.find(r => r.role === role);
