@@ -1246,7 +1246,7 @@
       <!-- Merchant Account Switcher -->
       <div style="display:flex; align-items:center; gap:0.35rem; background:var(--bg-card); padding:0.25rem 0.6rem; border-radius:9999px; border:1px solid var(--border);">
         <span style="font-size:0.75rem;">🏪</span>
-        <select id="headerMerchantSelector" onchange="onMerchantSwitch(this.value)" style="font-size:0.75rem; font-weight:700; background:transparent; border:none; color:var(--text-main); cursor:pointer; outline:none; max-width:140px;">
+        <select id="headerMerchantSelector" onchange="onMerchantSwitch(this.value)" style="font-size:0.75rem; font-weight:700; background:#121917; border:none; color:#f4f8f6; cursor:pointer; outline:none; min-width:170px; max-width:240px;">
           <option value="00000000-0000-0000-0000-000000000001">Default Store</option>
         </select>
         <button type="button" class="btn btn-secondary" onclick="openNewMerchantModal()" style="padding:0.15rem 0.45rem; font-size:0.7rem; border-radius:9999px;" title="Create/Onboard New Merchant">+ New</button>
@@ -5514,6 +5514,78 @@
       const container = document.getElementById('cloudflareRoutesContainer');
       if (!container) return;
 
+      const isSingleOriginProd = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+      const origin = window.location.origin;
+
+      if (isSingleOriginProd) {
+        const prodRoutes = [
+          {
+            serviceName: '1. Checkout Portal',
+            hostname: `${origin}/checkout/:id`,
+            serviceUrl: `${origin}/checkout/:id`,
+            purpose: 'Customer checkout / UPI QR & payment portal (Single-Origin)',
+            optional: false
+          },
+          {
+            serviceName: '2. Payment API',
+            hostname: `${origin}/api/v1/payments`,
+            serviceUrl: `${origin}/api/v1/payments`,
+            purpose: 'Payment API / merchant API / SSE / observer ingestion',
+            optional: false
+          },
+          {
+            serviceName: '3. Admin Hub & Charges',
+            hostname: `${origin}/admin`,
+            serviceUrl: `${origin}/admin/charges`,
+            purpose: 'Admin Hub, platform charges & merchant approvals',
+            optional: false
+          },
+          {
+            serviceName: '4. Gmail OAuth Callback',
+            hostname: `${origin}/oauth/callback`,
+            serviceUrl: `${origin}/oauth/callback`,
+            purpose: 'Gmail OAuth callback and Gmail observation service',
+            optional: false
+          },
+          {
+            serviceName: '5. Merchant Self-Serve Portal',
+            hostname: `${origin}/merchant`,
+            serviceUrl: `${origin}/register`,
+            purpose: 'Merchant signup, dashboard, API keys & observers',
+            optional: false
+          }
+        ];
+
+        const storeBadge = document.getElementById('headerStoreBadge');
+        if (storeBadge) storeBadge.style.display = 'none';
+
+        container.innerHTML = prodRoutes.map(r => `
+        <div style="background:var(--bg-box); border:1px solid var(--border); border-radius:0.5rem; padding:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
+          <div>
+            <div style="display:flex; align-items:center; gap:0.5rem;">
+              <span style="font-weight:700; color:var(--text-heading); font-size:0.95rem;">${escapeHtml(r.serviceName)}</span>
+              <span class="badge badge-success" style="font-size:0.68rem; font-weight:700;">LIVE SINGLE-ORIGIN</span>
+            </div>
+            <div style="font-size:0.8rem; color:var(--text-muted); margin-top:0.25rem;">${escapeHtml(r.purpose)}</div>
+            <div style="margin-top:0.5rem; display:flex; flex-direction:column; gap:0.3rem; font-size:0.82rem;">
+              <div>
+                <span style="color:var(--text-muted);">Live URL:</span>
+                <strong style="color:var(--info); font-family:monospace; margin-left:0.3rem;">${escapeHtml(r.hostname)}</strong>
+              </div>
+              <div>
+                <span style="color:var(--text-muted);">Secondary Route:</span>
+                <code style="color:var(--success); background:var(--bg-input); padding:2px 6px; border-radius:4px; font-family:monospace; margin-left:0.3rem;">${escapeHtml(r.serviceUrl)}</code>
+              </div>
+            </div>
+          </div>
+          <div style="display:flex; gap:0.5rem;">
+            <button class="btn btn-secondary" style="font-size:0.75rem;" onclick="copyText(${jsArg(r.hostname)}, 'Live URL copied to clipboard!')">📋 Copy URL</button>
+          </div>
+        </div>
+        `).join('');
+        return;
+      }
+
       const cleanDomain = (domain || '').trim().replace(/^https?:\/\//, '').replace(/\/+$/, '');
       const cleanPrefix = (prefix || 'pay').trim().toLowerCase();
 
@@ -5597,6 +5669,17 @@
     }
 
     function copyAllMappings() {
+      const isSingleOriginProd = !['localhost', '127.0.0.1'].includes(window.location.hostname);
+      if (isSingleOriginProd) {
+        const o = window.location.origin;
+        const prodText = `LIVE SINGLE-ORIGIN PRODUCTION ROUTES\n\n1. Checkout: ${o}/checkout/:id\n2. Payment API: ${o}/api/v1/payments\n3. Admin Hub: ${o}/admin\n4. Charges & Approvals: ${o}/admin/charges\n5. Gmail OAuth Callback: ${o}/oauth/callback\n6. Merchant Portal: ${o}/merchant`;
+        navigator.clipboard.writeText(prodText).then(() => {
+          showAdminToast('All live production routes copied to clipboard!');
+        }).catch(() => {
+          showAdminToast('Clipboard copy failed.', false);
+        });
+        return;
+      }
       const prefix = (document.getElementById('settingDomainPrefix')?.value || currentDomainPrefix || 'pay').trim().toLowerCase();
       const tld = (document.getElementById('settingDomainTld')?.value || currentDomainTld || '').trim().toLowerCase();
       const domain = tld || 'example.com';
