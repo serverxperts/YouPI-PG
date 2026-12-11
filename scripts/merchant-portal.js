@@ -468,6 +468,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         'content-type': 'application/json',
         'content-length': String(Buffer.byteLength(payload)),
         'x-merchant-id': acc.merchant_id,
+        'x-api-key': acc.api_key,
         host: singleOrigin.replace(/^https?:\/\//, '')
       };
       fakeReq.socket = { remoteAddress: '127.0.0.1' };
