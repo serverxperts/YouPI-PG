@@ -5855,7 +5855,7 @@
 
       if (resBox) resBox.textContent = 'Dispatching test SMS...';
       try {
-        const res = await fetch(`${API_BASE}/api/v1/observers/sms`, {
+        const res = await fetch(`${API_BASE}/api/v1/admin/sms-gateway/test-parse`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sender, body, timestamp: Date.now() })

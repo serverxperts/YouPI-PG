@@ -695,6 +695,34 @@ export function registerPollerRoutes(server, ctx) {
   server.post('/api/v1/pollers/android/events', (req, res) => handleAndroidSmsEvents(req, res, { requirePackage: true }));
   server.post('/api/v1/observers/sms', (req, res) => handleAndroidSmsEvents(req, res, { requirePackage: false }));
 
+  // Admin dry-run SMS parser test (does not require paired Android device HMAC)
+  server.post('/api/v1/admin/sms-gateway/test-parse', async (req, res) => {
+    if (!isAdminRequest(req)) {
+      HttpServer.json(res, 401, { error: 'Unauthorized' });
+      return;
+    }
+    const body = await HttpServer.parseBody(req).catch(() => ({}));
+    const rawText = String(body.body || body.text || '').trim();
+    const sender = String(body.sender || 'HDFCBK').trim();
+    if (!rawText) {
+      HttpServer.json(res, 400, { error: 'SMS text is required.' });
+      return;
+    }
+    const parsed = BankSmsParser.parse({ text: rawText, sender, timestamp: new Date() });
+    if (!parsed || !parsed.amountPaise) {
+      HttpServer.json(res, 400, { error: 'Could not extract credit amount or bank reference from this SMS.' });
+      return;
+    }
+    HttpServer.json(res, 200, {
+      success: true,
+      event: {
+        amountPaise: parsed.amountPaise.toString(),
+        refId: parsed.bankReferenceNumber || null,
+        senderVpa: parsed.senderVpa || null
+      }
+    });
+  });
+
   // --- ANDROID HEARTBEAT HANDLER ---
   const handleAndroidHeartbeat = async (req, res) => {
     const body = await HttpServer.parseBody(req);
