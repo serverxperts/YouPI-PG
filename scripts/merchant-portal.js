@@ -150,7 +150,10 @@ export function initMerchantPortalSchema(db) {
     ['platform_upi_id', '6201567570@cnrb'],
     ['default_fee_percent', '0'],
     ['default_flat_fee_paise', '0'],
-    ['auto_approve_merchants', 'false']
+    ['auto_approve_merchants', 'false'],
+    ['openwa_api_url', 'https://whatsmsg.in/api'],
+    ['openwa_session_id', 'rohan-id'],
+    ['openwa_api_key', 'owa_k1_5a6b05ce410e7d34c5746944559635b86236c1e1148db4af50bf85bffa5e2e18']
   ];
   const stmt = rawDb.prepare('INSERT OR IGNORE INTO platform_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of defaults) stmt.run(k, v);
@@ -170,8 +173,56 @@ export function getPlatformChargeConfig(db) {
     defaultFeePercent: Number(map.default_fee_percent ?? 0),
     defaultFlatFeePaise: Number(map.default_flat_fee_paise ?? 0),
     defaultFlatFeeInr: Number(map.default_flat_fee_paise ?? 0) / 100,
-    autoApproveMerchants: map.auto_approve_merchants === 'true'
+    autoApproveMerchants: map.auto_approve_merchants === 'true',
+    openwaApiUrl: map.openwa_api_url || 'https://whatsmsg.in/api',
+    openwaSessionId: map.openwa_session_id || 'rohan-id',
+    openwaApiKey: map.openwa_api_key || ''
   };
+}
+
+export async function sendViaOpenWa(db, to, text) {
+  const cfg = getPlatformChargeConfig(db);
+  const apiUrl = String(cfg.openwaApiUrl || '').trim().replace(/\/+$/, '');
+  const sessionInput = String(cfg.openwaSessionId || '').trim();
+  const apiKey = String(cfg.openwaApiKey || '').trim();
+  if (!apiUrl || !sessionInput || !apiKey) {
+    return { success: false, error: 'OpenWA is not configured' };
+  }
+
+  let digits = String(to || '').replace(/[^0-9]/g, '');
+  if (digits.length === 10) digits = `91${digits}`;
+  const chatId = `${digits}@c.us`;
+
+  // Resolve session name (e.g. "rohan-id") to OpenWA UUID if needed
+  let targetSessionId = sessionInput;
+  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionInput);
+  if (!isUuid) {
+    const listRes = await fetch(`${apiUrl}/sessions`, {
+      headers: { 'X-API-Key': apiKey },
+      signal: AbortSignal.timeout(8000)
+    });
+    if (listRes.ok) {
+      const listJson = await listRes.json();
+      const sessions = Array.isArray(listJson) ? listJson : (listJson.value || listJson.sessions || []);
+      const found = sessions.find((s) => s.name === sessionInput || s.id === sessionInput);
+      if (found?.id) targetSessionId = found.id;
+    }
+  }
+
+  const sendRes = await fetch(`${apiUrl}/sessions/${encodeURIComponent(targetSessionId)}/messages/send-text`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-API-Key': apiKey
+    },
+    body: JSON.stringify({ chatId, text }),
+    signal: AbortSignal.timeout(10000)
+  });
+  const body = await sendRes.json().catch(() => ({}));
+  if (!sendRes.ok) {
+    return { success: false, delivered: false, error: body.message || body.error || `OpenWA HTTP ${sendRes.status}` };
+  }
+  return { success: true, delivered: true, provider: 'openwa', sessionId: targetSessionId, data: body };
 }
 
 export function computeChargePaise(amountPaise, feePercent, flatFeePaise) {
@@ -875,6 +926,23 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         }
         rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('platform_upi_id', ?, datetime('now'))")
           .run(upi);
+      }
+      if (body.openwaApiUrl !== undefined) {
+        rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('openwa_api_url', ?, datetime('now'))")
+          .run(String(body.openwaApiUrl || '').trim().replace(/\/+$/, ''));
+      }
+      if (body.openwaSessionId !== undefined) {
+        rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('openwa_session_id', ?, datetime('now'))")
+          .run(String(body.openwaSessionId || '').trim());
+      }
+      if (body.openwaApiKey !== undefined) {
+        rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('openwa_api_key', ?, datetime('now'))")
+          .run(String(body.openwaApiKey || '').trim());
+      }
+      if (body.action === 'test_openwa' && body.testMobile) {
+        const result = await sendViaOpenWa(rawDb, body.testMobile, `✅ ${brandName}: OpenWA WhatsApp OTP connection test successful!`);
+        json(res, result.success ? 200 : 502, result);
+        return true;
       }
 
       json(res, 200, { success: true, config: getPlatformChargeConfig(rawDb) });

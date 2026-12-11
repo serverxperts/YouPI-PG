@@ -149,6 +149,8 @@
     .badge-ok { background: var(--success-soft); color: var(--success); }
     .badge-warn { background: var(--warn-soft); color: var(--warn); }
 
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; display: block; }
+    .code-pre { background: #0b1120; color: #e2e8f0; border: 1px solid var(--border); border-radius: 10px; padding: 16px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.6; margin: 12px 0 0; }
     @media (max-width: 900px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .main-grid { grid-template-columns: 1fr; } }
     @media (max-width: 560px) { .stats-grid, .form-row { grid-template-columns: 1fr; } .auth-wrap { padding: 22px; } }
   </style>
@@ -297,6 +299,7 @@
       <div class="main-grid">
         <div class="card">
           <h2 class="card-title">Create Payment Link</h2>
+          <span class="hint" style="margin:-10px 0 14px;">Quickly generate a shareable UPI QR checkout link for any customer without writing code.</span>
           <form onsubmit="createPayment(event)">
             <div class="form-row">
               <div class="field">
@@ -325,6 +328,7 @@
 
         <div class="card">
           <h2 class="card-title">API Credentials &amp; UPI Settings</h2>
+          <span class="hint" style="margin:-10px 0 12px;">Use your Merchant ID &amp; API Key in backend headers (<code>X-Merchant-Id</code> &amp; <code>X-Merchant-Key</code>). Never expose your API key in frontend JS.</span>
           <div class="cred-row">
             <span><strong>Merchant ID:</strong> <code id="credId"></code></span>
             <button class="btn btn-sm btn-outline" type="button" onclick="copyText('credId')">Copy</button>
@@ -338,20 +342,40 @@
               <div class="field">
                 <label for="setUpi">Receiving UPI ID</label>
                 <input id="setUpi" placeholder="business@okaxis" />
+                <span class="hint">100% customer payments settle directly to this UPI ID.</span>
               </div>
               <div class="field">
                 <label for="setPayee">Payee Display Name</label>
                 <input id="setPayee" />
+                <span class="hint">Shown to customers inside their UPI app.</span>
               </div>
             </div>
             <div class="field">
               <label for="setWebhook">Webhook URL (HTTPS)</label>
               <input id="setWebhook" placeholder="https://yoursite.com/webhook" />
+              <span class="hint">Receive instant POST notifications when a payment completes.</span>
             </div>
             <button class="btn btn-sm" type="submit">Save Settings</button>
           </form>
           <div id="setMsg" class="msg"></div>
         </div>
+      </div>
+
+      <div class="card" style="margin-bottom:24px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 class="card-title" style="margin:0;">API Integration Docs (Pre-filled with Your Credentials)</h2>
+            <span class="hint">Copy &amp; paste this code into your backend to create UPI checkout links programmatically.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-sm" id="mLang-curl" onclick="showMerchantLang('curl')">cURL</button>
+            <button class="btn btn-sm btn-outline" id="mLang-node" onclick="showMerchantLang('node')">Node.js</button>
+            <button class="btn btn-sm btn-outline" id="mLang-php" onclick="showMerchantLang('php')">PHP</button>
+            <button class="btn btn-sm btn-outline" id="mLang-python" onclick="showMerchantLang('python')">Python</button>
+            <button class="btn btn-sm btn-outline" onclick="copyMerchantCode()" id="mCopyBtn">Copy</button>
+          </div>
+        </div>
+        <pre id="mApiCode" class="code-pre"></pre>
       </div>
 
       <div class="card" style="padding:0;overflow:hidden;">
@@ -527,6 +551,8 @@
       document.getElementById('stNet').textContent = `₹${d.stats.grossInr.toFixed(2)}`;
       document.getElementById('credId').textContent = d.merchantId;
       document.getElementById('credKey').textContent = d.apiKey;
+      currentMerchantCreds = { id: d.merchantId, key: d.apiKey };
+      showMerchantLang(activeMerchantLang);
       document.getElementById('setUpi').value = d.upiId || '';
       document.getElementById('setPayee').value = d.payeeName || d.businessName;
       document.getElementById('setWebhook').value = d.webhookUrl || '';
@@ -585,6 +611,67 @@
       el.className = 'msg ok';
       el.innerHTML = `Payment link created:<br><a href="${url}" target="_blank"><strong>${url}</strong></a>`;
       loadDashboard();
+    }
+
+    let currentMerchantCreds = { id: 'YOUR_MERCHANT_ID', key: 'YOUR_API_KEY' };
+    let activeMerchantLang = 'curl';
+
+    function buildMerchantSnippets() {
+      const { id, key } = currentMerchantCreds;
+      return {
+        curl: `curl -X POST https://upi.aradhyaerp.in/api/v1/payments \\
+  -H "Content-Type: application/json" \\
+  -H "X-Merchant-Id: ${id}" \\
+  -H "X-Merchant-Key: ${key}" \\
+  -d '{"orderId":"ORD-1001","amount":499,"currency":"INR","method":"MANUAL_UPI","customerName":"Rahul","customerMobile":"9876543210"}'`,
+        node: `const res = await fetch("https://upi.aradhyaerp.in/api/v1/payments", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Merchant-Id": "${id}",
+    "X-Merchant-Key": "${key}"
+  },
+  body: JSON.stringify({ orderId: "ORD-" + Date.now(), amount: 499, currency: "INR", method: "MANUAL_UPI", customerName: "Rahul", customerMobile: "9876543210" })
+});
+const data = await res.json();
+// Redirect user to data.checkoutUrl`,
+        php: `<?php
+$ch = curl_init("https://upi.aradhyaerp.in/api/v1/payments");
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => ["Content-Type: application/json", "X-Merchant-Id: ${id}", "X-Merchant-Key: ${key}"],
+  CURLOPT_POSTFIELDS => json_encode(["orderId" => "ORD-" . time(), "amount" => 499, "currency" => "INR", "method" => "MANUAL_UPI", "customerName" => "Rahul", "customerMobile" => "9876543210"])
+]);
+$res = json_decode(curl_exec($ch), true);
+header("Location: " . $res["checkoutUrl"]);`,
+        python: `import requests, time
+res = requests.post(
+    "https://upi.aradhyaerp.in/api/v1/payments",
+    headers={"Content-Type": "application/json", "X-Merchant-Id": "${id}", "X-Merchant-Key": "${key}"},
+    json={"orderId": f"ORD-{int(time.time())}", "amount": 499, "currency": "INR", "method": "MANUAL_UPI", "customerName": "Rahul", "customerMobile": "9876543210"}
+)
+print(res.json()["checkoutUrl"])`
+      };
+    }
+
+    function showMerchantLang(lang) {
+      activeMerchantLang = lang;
+      const snips = buildMerchantSnippets();
+      for (const k of Object.keys(snips)) {
+        const b = document.getElementById('mLang-' + k);
+        if (b) b.className = 'btn btn-sm' + (k === lang ? '' : ' btn-outline');
+      }
+      const pre = document.getElementById('mApiCode');
+      if (pre) pre.textContent = snips[lang];
+    }
+
+    function copyMerchantCode() {
+      const text = buildMerchantSnippets()[activeMerchantLang];
+      if (navigator.clipboard) navigator.clipboard.writeText(text);
+      const b = document.getElementById('mCopyBtn');
+      b.textContent = 'Copied!';
+      setTimeout(() => { b.textContent = 'Copy'; }, 1500);
     }
 
     loadCharges();

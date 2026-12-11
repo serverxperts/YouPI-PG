@@ -8,7 +8,7 @@ import { CheckoutServer } from '../apps/checkout-portal/src/server.js';
 import { AdminServer } from '../apps/merchant-admin/src/server.js';
 import { GmailObserverServer } from '../apps/gmail-observer/src/server.js';
 import { GmailPoller } from '../apps/gmail-observer/src/gmail-poller.js';
-import { createMerchantPortalHandler } from './merchant-portal.js';
+import { createMerchantPortalHandler, sendViaOpenWa } from './merchant-portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -94,6 +94,17 @@ try {
 
 const paymentApp = createPaymentApp(db);
 const paymentRawServer = paymentApp.rawServer;
+// Route WhatsApp OTP & messages through OpenWA (whatsmsg.in) configured in Admin Dashboard
+if (paymentApp.whatsappBerryService) {
+  const originalSend = paymentApp.whatsappBerryService.sendMessage.bind(paymentApp.whatsappBerryService);
+  paymentApp.whatsappBerryService.sendMessage = async (to, message) => {
+    try {
+      const res = await sendViaOpenWa(rawDb, to, message);
+      if (res?.success) return res;
+    } catch {}
+    return originalSend(to, message);
+  };
+}
 const checkoutRawServer = new CheckoutServer().createServer();
 const adminRawServer = new AdminServer({ db }).createServer();
 const defaultReceivingAcc = rawDb.prepare("SELECT id FROM payment_receiving_accounts WHERE merchant_id = '00000000-0000-0000-0000-000000000001' AND is_active = 1 LIMIT 1").get();

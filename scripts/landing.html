@@ -23,13 +23,14 @@
       --green-soft: #ecfdf5;
     }
     * { box-sizing: border-box; }
-    html { scroll-behavior: smooth; }
+    html { scroll-behavior: smooth; overflow-x: hidden; }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--ink);
       line-height: 1.6;
+      overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
@@ -70,6 +71,24 @@
     }
     .nav-menu a:hover { color: var(--ink); }
     .nav-actions { display: flex; align-items: center; gap: 10px; }
+    .mobile-toggle {
+      display: none;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      color: var(--ink);
+    }
+    .mobile-drawer {
+      display: none;
+      background: #ffffff;
+      border-top: 1px solid var(--border);
+      padding: 14px 22px 18px;
+    }
+    .mobile-drawer.open { display: grid; gap: 12px; }
+    .mobile-drawer a { font-weight: 600; color: var(--body); padding: 6px 0; }
+    .dev-steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; font-size: 0.86rem; color: var(--body); }
 
     /* Buttons */
     .btn {
@@ -423,13 +442,19 @@
     @media (max-width: 960px) {
       .float-left, .float-right { display: none; }
       .split-card, .feat-row, .dash-showcase, .pricing-grid { grid-template-columns: 1fr; }
-      .grid-3 { grid-template-columns: 1fr; }
+      .grid-3, .dev-steps-grid { grid-template-columns: 1fr; }
       .footer-grid { grid-template-columns: 1fr 1fr; }
     }
-    @media (max-width: 640px) {
-      .nav-menu { display: none; }
+    @media (max-width: 720px) {
+      .nav-menu, .nav-actions .btn-outline { display: none; }
+      .mobile-toggle { display: inline-flex; align-items: center; justify-content: center; }
+      .hero-box { padding: 36px 16px 0; border-radius: 18px; }
+      .split-card, .feat-row, .plan-card, .quote-card { padding: 20px; }
+      .phone-frame { width: 240px; }
+      .stat-pair { gap: 20px; }
       .grid-2, .footer-grid { grid-template-columns: 1fr; }
-      .flow-box { flex-direction: column; }
+      .flow-box { flex-direction: column; padding: 20px 14px; }
+      .flow-arrow { transform: rotate(90deg); }
     }
   </style>
 </head>
@@ -449,7 +474,17 @@
       <div class="nav-actions">
         <a class="btn btn-outline" href="/merchant">Login</a>
         <a class="btn btn-orange" href="/register">Get Started</a>
+        <button class="mobile-toggle" type="button" aria-label="Menu" onclick="document.getElementById('mobileDrawer').classList.toggle('open')">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+        </button>
       </div>
+    </div>
+    <div id="mobileDrawer" class="mobile-drawer">
+      <a href="#features" onclick="this.parentElement.classList.remove('open')">Features</a>
+      <a href="#dashboard" onclick="this.parentElement.classList.remove('open')">Dashboard</a>
+      <a href="#developers" onclick="this.parentElement.classList.remove('open')">API Docs</a>
+      <a href="#pricing" onclick="this.parentElement.classList.remove('open')">Pricing</a>
+      <a href="/merchant">Merchant Login</a>
     </div>
   </header>
 
@@ -737,7 +772,7 @@
 
           <pre id="apiCodeBlock" style="background:#111827;color:#f8fafc;border-radius:12px;padding:20px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.84rem;line-height:1.6;margin:0;"></pre>
 
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px;font-size:0.86rem;color:var(--body);">
+          <div class="dev-steps-grid">
             <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;">
               <strong style="color:var(--ink);">1. Create Session</strong><br>
               Call <code>POST /api/v1/payments</code> with <code>X-Merchant-Id</code> &amp; <code>X-Merchant-Key</code>.

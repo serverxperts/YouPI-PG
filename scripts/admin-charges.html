@@ -117,6 +117,33 @@
         </form>
       </div>
 
+      <div class="card">
+        <h2>WhatsApp OpenWA Integration (OTP &amp; Alerts)</h2>
+        <p style="margin:-8px 0 14px;color:var(--muted);font-size:0.86rem;">
+          Configure your OpenWA (e.g. whatsmsg.in) endpoint, Session ID, and API Key for reliable WhatsApp OTP delivery.
+        </p>
+        <form onsubmit="saveOpenWa(event)" style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">
+          <div>
+            <label for="owaUrl">OpenWA API URL</label>
+            <input id="owaUrl" type="url" style="width:100%;" placeholder="https://whatsmsg.in/api" required />
+          </div>
+          <div>
+            <label for="owaSession">Session ID / Name</label>
+            <input id="owaSession" type="text" style="width:100%;" placeholder="rohan-id" required />
+          </div>
+          <div>
+            <label for="owaKey">API Key</label>
+            <input id="owaKey" type="password" style="width:100%;" placeholder="owa_k1_..." required />
+          </div>
+          <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <button class="btn" type="submit">Save WhatsApp Config</button>
+            <input id="owaTestMob" type="text" placeholder="Test 10-digit mobile" style="width:190px;" />
+            <button class="btn btn-sm btn-success" type="button" onclick="testOpenWa()">Send Test Message</button>
+            <span id="owaStatus" style="font-size:0.86rem;font-weight:600;"></span>
+          </div>
+        </form>
+      </div>
+
       <div class="card" style="padding:0;overflow:hidden;">
         <div style="padding:18px 24px;border-bottom:1px solid var(--border);">
           <h2 style="margin:0;">Pending Merchant Registrations (Verify UTR &amp; Activate)</h2>
@@ -186,6 +213,9 @@
       const d = await res.json();
       document.getElementById('gRegFee').value = d.config.registrationFeeInr;
       document.getElementById('gPlatformUpi').value = d.config.platformUpiId;
+      document.getElementById('owaUrl').value = d.config.openwaApiUrl || 'https://whatsmsg.in/api';
+      document.getElementById('owaSession').value = d.config.openwaSessionId || 'rohan-id';
+      document.getElementById('owaKey').value = d.config.openwaApiKey || '';
 
       document.getElementById('kPending').textContent = (d.pendingRegistrations || []).length;
       document.getElementById('kActive').textContent = d.merchants.filter(m => m.status === 'ACTIVE').length;
@@ -250,6 +280,38 @@
         document.getElementById('gStatus').textContent = 'Settings saved';
         loadAll();
       }
+    }
+
+    async function saveOpenWa(e) {
+      e.preventDefault();
+      const res = await fetch('/api/v1/admin/platform-charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({
+          openwaApiUrl: document.getElementById('owaUrl').value.trim(),
+          openwaSessionId: document.getElementById('owaSession').value.trim(),
+          openwaApiKey: document.getElementById('owaKey').value.trim()
+        })
+      });
+      const st = document.getElementById('owaStatus');
+      st.style.color = res.ok ? 'var(--success)' : 'var(--danger)';
+      st.textContent = res.ok ? 'WhatsApp OpenWA config saved' : 'Failed to save';
+    }
+
+    async function testOpenWa() {
+      const mob = document.getElementById('owaTestMob').value.trim();
+      if (!mob) return alert('Enter a 10-digit mobile number to test');
+      const st = document.getElementById('owaStatus');
+      st.style.color = 'var(--muted)';
+      st.textContent = 'Sending test...';
+      const res = await fetch('/api/v1/admin/platform-charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({ action: 'test_openwa', testMobile: mob })
+      });
+      const d = await res.json();
+      st.style.color = res.ok ? 'var(--success)' : 'var(--danger)';
+      st.textContent = res.ok ? 'Test WhatsApp sent!' : (d.error || 'Send failed');
     }
 
     async function approveReg(registrationId) {
