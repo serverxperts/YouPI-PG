@@ -2130,7 +2130,7 @@
               <div class="card-subtext">Generate custom acrylic stands and smart counter displays. <strong>Accepts payments above ₹2,000</strong> without PhonePe gallery restrictions.</div>
             </div>
             <div style="display:flex; gap:0.5rem;">
-              <a href="http://localhost:7000/stand" target="_blank" class="btn btn-secondary">⚡ Open Counter Stand</a>
+              <a href="/stand" target="_blank" class="btn btn-secondary">⚡ Open Counter Stand</a>
               <button class="btn btn-primary" onclick="openPrintStandFromAdmin()">🖨️ Print Stand (Ctrl+P)</button>
             </div>
           </div>
@@ -2201,7 +2201,7 @@
               <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
                 <button class="btn btn-primary" onclick="openPrintStandFromAdmin()">🖨️ Print Acrylic Stand (Ctrl+P)</button>
                 <button class="btn btn-secondary" onclick="downloadStandSvgFromAdmin()">📥 Download Stand SVG</button>
-                <a id="btnOpenDigitalStand" href="http://localhost:7000/stand" target="_blank" class="btn btn-secondary">⚡ Launch Digital Soundbox Stand</a>
+                <a id="btnOpenDigitalStand" href="/stand" target="_blank" class="btn btn-secondary">⚡ Launch Digital Soundbox Stand</a>
               </div>
             </div>
 
@@ -5028,7 +5028,7 @@
       const tagline = document.getElementById('standInputTagline')?.value || 'Scan & Pay with Any UPI App';
 
       const params = new URLSearchParams({ name, vpa, mobile, color, format, tagline });
-      const previewUrl = `http://localhost:7000/stand/qr.svg?${params.toString()}`;
+      const previewUrl = `/stand/qr.svg?${params.toString()}`;
       const container = document.getElementById('standSvgPreviewContainer');
       if (container) {
         container.innerHTML = `<img src="${previewUrl}" style="width:100%; height:auto; display:block; border-radius:8px;" alt="Stand Artwork Preview" />`;
@@ -5042,7 +5042,7 @@
       const color = document.getElementById('standInputColor')?.value || '#5f259f';
       const format = document.getElementById('standSelectFormat')?.value || 'table-tent';
       const params = new URLSearchParams({ name, vpa, mobile, color, format });
-      window.open(`http://localhost:7000/stand/print?${params.toString()}`, '_blank');
+      window.open(`/stand/print?${params.toString()}`, '_blank');
     }
 
     function downloadStandSvgFromAdmin() {
@@ -5052,7 +5052,7 @@
       const color = document.getElementById('standInputColor')?.value || '#5f259f';
       const format = document.getElementById('standSelectFormat')?.value || 'table-tent';
       const params = new URLSearchParams({ name, vpa, mobile, color, format });
-      window.open(`http://localhost:7000/stand/qr.svg?${params.toString()}`, '_blank');
+      window.open(`/stand/qr.svg?${params.toString()}`, '_blank');
     }
 
     async function fetchGatewaySettings() {
@@ -5443,7 +5443,7 @@
       if (currentEnvMode === 'production' && tld) {
         return `https://${prefix}.${tld}`;
       }
-      return 'http://localhost:7000';
+      return window.location.origin;
     }
 
     function setEnvMode(mode, save = true) {
