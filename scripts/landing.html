@@ -7,6 +7,18 @@
   <meta name="description" content="Accept instant UPI and Dynamic QR payments with 0% transaction fees, automatic bank verification, and one-time ₹2,999 Merchant ID activation." />
   <link rel="icon" type="image/png" href="/assets/aradhya-pay-icon.png" />
   <style>
+    @font-face {
+      font-family: "DM Sans";
+      src: url("/fonts/dm-sans.woff2") format("woff2");
+      font-weight: 100 1000;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: "Sora";
+      src: url("/fonts/sora.woff2") format("woff2");
+      font-weight: 100 800;
+      font-display: swap;
+    }
     :root {
       --bg: #ffffff;
       --surface: #fafafa;
@@ -26,15 +38,18 @@
     html { scroll-behavior: smooth; overflow-x: hidden; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--ink);
       line-height: 1.6;
       overflow-x: hidden;
       -webkit-font-smoothing: antialiased;
     }
+    h1, h2, h3, h4, .brand, .stat-big, .plan-price {
+      font-family: "Sora", "DM Sans", -apple-system, sans-serif;
+    }
     a { color: inherit; text-decoration: none; }
-    .container { max-width: 1120px; margin: 0 auto; padding: 0 22px; }
+    .container { max-width: 1160px; margin: 0 auto; padding: 0 24px; }
 
     /* Navbar */
     .site-header {
@@ -357,9 +372,12 @@
       gap: 28px;
       align-items: center;
     }
-    .callout-col { display: grid; gap: 24px; }
-    .callout h4 { margin: 0 0 4px; font-size: 0.98rem; color: var(--ink); }
-    .callout p { margin: 0; font-size: 0.86rem; color: var(--muted); }
+    .callout-col { display: grid; gap: 22px; }
+    .callout-col.left-align { text-align: right; }
+    .callout { background: #ffffff; border: 1px solid var(--border); border-radius: 14px; padding: 16px 18px; }
+    .callout h4 { margin: 0 0 4px; font-size: 0.96rem; color: var(--ink); }
+    .callout p { margin: 0; font-size: 0.85rem; color: var(--muted); line-height: 1.5; }
+    @media (max-width: 960px) { .callout-col.left-align { text-align: left; } }
     .dash-phone {
       background: #111827;
       border-radius: 34px;
@@ -503,6 +521,7 @@
     <section class="hero-wrap">
       <div class="container">
         <div class="hero-box">
+          <span class="eyebrow" style="background:#ffffff;border:1px solid #fed7aa;margin-bottom:14px;">● 0% Transaction Fee · Instant Direct UPI Settlement</span>
           <h1>Smarter UPI Payments for Growing Businesses</h1>
           <p class="hero-sub">
             Accept instant UPI &amp; Dynamic QR payments with 0% MDR fees, automatic bank verification, and direct settlement to your bank account.
@@ -510,6 +529,7 @@
           <div class="hero-cta">
             <a class="btn btn-orange btn-lg" href="/register">Create Merchant ID</a>
             <a class="btn btn-outline btn-lg" href="/merchant">Merchant Login</a>
+            <a class="btn btn-outline btn-lg" href="#developers">API Docs</a>
           </div>
 
           <div class="hero-stage">
@@ -706,7 +726,7 @@
         </div>
 
         <div class="dash-showcase">
-          <div class="callout-col">
+          <div class="callout-col left-align">
             <div class="callout">
               <h4>Instant Payment Links</h4>
               <p>Create ₹1+ UPI checkout links in one click with auto-generated order IDs.</p>
