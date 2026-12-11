@@ -95,6 +95,38 @@ const gateway = http.createServer((req, res) => {
     return res.end(landingHtml);
   }
 
+  // In-process supervisor status for Admin Hub (/api/services & /api/logs/stream)
+  if (pathname === '/api/services' && req.method === 'GET') {
+    const upSec = Math.floor(process.uptime());
+    const services = [
+      { id: 'payment-api', name: 'Payment Core REST API', port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+      { id: 'checkout-portal', name: `${BRAND_NAME} Checkout Portal`, port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+      { id: 'merchant-admin', name: `${BRAND_NAME} Merchant Admin`, port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec }
+    ];
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify(services));
+  }
+
+  if (pathname.startsWith('/api/services/') && req.method === 'POST') {
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    return res.end(JSON.stringify({ success: true, message: `Services run in-process on ${BRAND_NAME} Gateway` }));
+  }
+
+  if (pathname === '/api/logs/stream' && req.method === 'GET') {
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive'
+    });
+    const ts = new Date().toISOString();
+    res.write(`data: ${JSON.stringify({ service: 'gateway', level: 'info', timestamp: ts, message: `${BRAND_NAME} Production Gateway running in-process (PID ${process.pid})` })}\n\n`);
+    const timer = setInterval(() => {
+      if (!res.writableEnded) res.write(': keepalive\n\n');
+    }, 15000);
+    req.on('close', () => clearInterval(timer));
+    return;
+  }
+
   if (
     pathname === '/health' ||
     pathname.startsWith('/api/v1/') ||
