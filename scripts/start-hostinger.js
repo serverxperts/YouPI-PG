@@ -18,33 +18,61 @@ try {
   }
 } catch {}
 
-const dataDir = path.join(rootDir, 'data');
+// Persist SQLite database outside Hostinger's ephemeral hbuilds/versions/<uuid>/nodejs folder
+// so merchants, UPI settings, API keys, and transactions survive every redeployment.
+function resolvePersistentDataDir() {
+  const normalized = rootDir.replace(/\\/g, '/');
+  const hbuildsIdx = normalized.indexOf('/hbuilds/versions/');
+  if (hbuildsIdx !== -1) {
+    const domainRoot = normalized.slice(0, hbuildsIdx);
+    return path.join(domainRoot, 'youpi-data');
+  }
+  return path.join(rootDir, 'data');
+}
+
+const dataDir = resolvePersistentDataDir();
 fs.mkdirSync(dataDir, { recursive: true });
 
+// Production-safe runtime configuration
 process.env.DEFAULT_APP_NAME = (process.env.DEFAULT_APP_NAME || '').trim() || 'Aradhya Pay';
-process.env.YOUPI_MODE = 'localhost';
-process.env.YOUPI_ALLOW_LOCALHOST_MODE = 'true';
-process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'true';
-process.env.USE_SQLITE_FALLBACK = process.env.USE_SQLITE_FALLBACK || 'true';
+process.env.NODE_ENV = 'production';
+process.env.YOUPI_MODE = 'production';
+process.env.YOUPI_ALLOW_DEV_TOOLS = 'false';
+process.env.YOUPI_EXPOSE_DEV_OTP = 'false';
+process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'false';
+process.env.USE_SQLITE_FALLBACK = 'true';
 process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite');
 
 const BRAND_NAME = process.env.DEFAULT_APP_NAME;
 const PUBLIC_PORT = Number(process.env.PORT || 3000);
 
-// Initialize shared SQLite DB and in-process HTTP apps (zero extra .listen() calls)
+// Initialize shared SQLite DB with WAL mode + busy_timeout for multi-worker safety
 const db = getDatabase();
+try {
+  db.pragma('journal_mode = WAL');
+  db.pragma('busy_timeout = 5000');
+} catch {}
 ensureDatabaseInitialized(db);
 runMigrations(db);
 
-// Ensure default merchant branding uses Aradhya Pay if still set to default
+// Ensure default merchant uses Aradhya Pay branding and has no demo localhost webhook URL
 try {
-  const row = db.prepare('SELECT id, branding FROM merchants LIMIT 1').get();
+  const row = db.prepare('SELECT id, business_name, webhook_url, branding FROM merchants LIMIT 1').get();
   if (row) {
     let branding = {};
     try { branding = row.branding ? JSON.parse(row.branding) : {}; } catch {}
+    let changed = false;
     if (!branding.appName || /youpi/i.test(branding.appName)) {
       branding.appName = BRAND_NAME;
-      db.prepare('UPDATE merchants SET branding = ? WHERE id = ?').run(JSON.stringify(branding), row.id);
+      changed = true;
+    }
+    const nextBusinessName = (!row.business_name || /youpi/i.test(row.business_name)) ? BRAND_NAME : row.business_name;
+    const nextWebhookUrl = (row.webhook_url && /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(row.webhook_url))
+      ? ''
+      : row.webhook_url;
+    if (changed || nextBusinessName !== row.business_name || nextWebhookUrl !== row.webhook_url) {
+      db.prepare('UPDATE merchants SET business_name = ?, webhook_url = ?, branding = ? WHERE id = ?')
+        .run(nextBusinessName, nextWebhookUrl, JSON.stringify(branding), row.id);
     }
   }
 } catch {}
@@ -91,7 +119,14 @@ const gateway = http.createServer((req, res) => {
 });
 
 gateway.listen(PUBLIC_PORT, '0.0.0.0', () => {
-  console.log(`🟢 ${BRAND_NAME} Gateway listening on port ${PUBLIC_PORT} (in-process mode)`);
+  console.log(`🟢 ${BRAND_NAME} Production Gateway listening on port ${PUBLIC_PORT} (DB: ${process.env.SQLITE_DB_PATH})`);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[UncaughtException]', err);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[UnhandledRejection]', reason);
 });
 
 const shutdown = () => {
