@@ -65,12 +65,13 @@
     .topbar-inner {
       max-width: 1440px;
       margin: 0 auto;
-      padding: 0 24px;
-      height: 62px;
+      padding: 8px 24px;
+      min-height: 62px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
+      gap: 12px 16px;
+      flex-wrap: wrap;
     }
     .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.06rem; color: var(--ink); letter-spacing: -0.02em; }
     .brand:hover { text-decoration: none; }
@@ -189,8 +190,17 @@
         </a>
         <span class="portal-tag">Merchant Portal</span>
       </div>
-      <div class="top-actions">
-        <a href="/" style="color:var(--body);font-weight:500;">Home</a>
+      <div class="top-actions" style="flex-wrap:wrap;gap:8px;">
+        <span class="pill" style="font-size:0.74rem;padding:4px 10px;">● 0% Fee · Instant UPI</span>
+        <span id="authTopNav" style="display:inline-flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-outline" onclick="switchTab('register')">Create Account</button>
+          <button type="button" class="btn btn-sm btn-outline" onclick="switchTab('login')">Sign In</button>
+        </span>
+        <span id="dashTopNav" style="display:none;gap:8px;align-items:center;">
+          <a href="#smsDevName" class="btn btn-sm btn-outline">Observers</a>
+          <a href="#mApiCode" class="btn btn-sm btn-outline">API Docs</a>
+        </span>
+        <a href="/" class="btn btn-sm btn-outline">Home</a>
         <button id="btnLogout" class="btn btn-sm btn-outline" style="display:none;" onclick="logout()">Sign Out</button>
       </div>
     </div>
@@ -793,6 +803,8 @@
         document.getElementById('authView').style.display = 'block';
         document.getElementById('dashView').style.display = 'none';
         document.getElementById('btnLogout').style.display = 'none';
+        document.getElementById('authTopNav').style.display = 'inline-flex';
+        document.getElementById('dashTopNav').style.display = 'none';
         if (location.pathname.includes('login')) switchTab('login');
         return;
       }
@@ -800,6 +812,8 @@
       document.getElementById('authView').style.display = 'none';
       document.getElementById('dashView').style.display = 'block';
       document.getElementById('btnLogout').style.display = 'inline-flex';
+      document.getElementById('authTopNav').style.display = 'none';
+      document.getElementById('dashTopNav').style.display = 'inline-flex';
       document.getElementById('dashBizName').textContent = d.businessName;
       document.getElementById('dashMeta').textContent = `${d.ownerName} · ${d.email} · Account ${d.status}`;
       document.getElementById('dashChargePill').textContent = `0% Transaction Fee · ${d.status}`;
