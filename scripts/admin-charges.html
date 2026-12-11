@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{BRAND_NAME}} — Platform Charges &amp; Merchants</title>
+  <style>
+    :root { --bg:#070b14; --card:#111827; --border:rgba(148,163,184,0.16); --text:#f8fafc; --muted:#94a3b8; --accent:#0ea5e9; --green:#34d399; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
+    a { color:var(--accent); text-decoration:none; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-bottom:1px solid var(--border); background:#0b1120; }
+    .container { max-width:1100px; margin:0 auto; padding:26px 20px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; }
+    label { display:block; font-size:0.84rem; color:var(--muted); margin:10px 0 4px; }
+    input, select { padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0b1120; color:#fff; font-size:0.92rem; }
+    .btn { padding:9px 16px; border-radius:8px; border:none; background:linear-gradient(135deg,#0ea5e9,#6366f1); color:#fff; font-weight:700; cursor:pointer; }
+    table { width:100%; border-collapse:collapse; font-size:0.86rem; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); }
+    .row-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+    @media (max-width:750px) { .row-grid { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <strong>⚡ {{BRAND_NAME}} — Platform Charges &amp; Merchants</strong>
+    <a href="/admin">← Back to Admin Hub</a>
+  </div>
+
+  <div class="container">
+    <div id="tokenBox" class="card">
+      <h3 style="margin-top:0;">Admin Authentication</h3>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <input id="adminToken" type="password" placeholder="Enter ADMIN_API_TOKEN" style="flex:1;min-width:240px;" />
+        <button class="btn" onclick="saveTokenAndLoad()">Load Charges &amp; Merchants</button>
+      </div>
+      <div id="authErr" style="color:#f87171;margin-top:8px;font-size:0.86rem;"></div>
+    </div>
+
+    <div id="mainBox" style="display:none;">
+      <div class="card">
+        <h3 style="margin-top:0;">Global Platform Charges (Default for All Merchants)</h3>
+        <form onsubmit="saveGlobalCharges(event)" class="row-grid">
+          <div>
+            <label>Platform Fee (%)</label>
+            <input id="gFeePct" type="number" step="0.01" min="0" max="50" style="width:100%;" required />
+          </div>
+          <div>
+            <label>Flat Fee per Transaction (₹)</label>
+            <input id="gFlatInr" type="number" step="0.01" min="0" style="width:100%;" required />
+          </div>
+          <div>
+            <label>New Merchant Auto-Approve</label>
+            <select id="gAutoApprove" style="width:100%;">
+              <option value="true">Yes (Instant Active)</option>
+              <option value="false">No (Manual Approval)</option>
+            </select>
+          </div>
+          <div style="grid-column:1/-1;">
+            <button class="btn" type="submit">Save Global Charges</button>
+            <span id="gStatus" style="margin-left:12px;color:var(--green);font-size:0.88rem;"></span>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Registered Merchants &amp; Custom Charges</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Business / Owner</th><th>UPI ID</th><th>Paid Volume</th><th>Charges Earned</th><th>Custom %</th><th>Custom Flat ₹</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody id="mBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function getToken() {
+      return document.getElementById('adminToken').value.trim() || localStorage.getItem('youpi_admin_token') || '';
+    }
+    function saveTokenAndLoad() {
+      const t = document.getElementById('adminToken').value.trim();
+      if (t) localStorage.setItem('youpi_admin_token', t);
+      loadAll();
+    }
+    async function loadAll() {
+      const token = getToken();
+      if (!token) return;
+      document.getElementById('adminToken').value = token;
+      const res = await fetch('/api/v1/admin/platform-charges', { headers: { Authorization: 'Bearer ' + token } });
+      if (!res.ok) {
+        document.getElementById('authErr').textContent = 'Invalid Admin Token';
+        return;
+      }
+      document.getElementById('authErr').textContent = '';
+      document.getElementById('tokenBox').style.display = 'none';
+      document.getElementById('mainBox').style.display = 'block';
+      const d = await res.json();
+      document.getElementById('gFeePct').value = d.config.defaultFeePercent;
+      document.getElementById('gFlatInr').value = d.config.defaultFlatFeeInr;
+      document.getElementById('gAutoApprove').value = String(d.config.autoApproveMerchants);
+
+      const tb = document.getElementById('mBody');
+      if (!d.merchants.length) {
+        tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;">No self-registered merchants yet.</td></tr>';
+        return;
+      }
+      tb.innerHTML = d.merchants.map(m => `
+        <tr>
+          <td><strong>${m.businessName}</strong><br><span style="color:var(--muted);font-size:0.78rem;">${m.ownerName} · ${m.email}</span></td>
+          <td>${m.upiId || '-'}</td>
+          <td>₹${m.grossInr.toFixed(2)} (${m.paidCount})</td>
+          <td style="color:#fbbf24;">₹${m.chargesEarnedInr.toFixed(2)}</td>
+          <td><input id="pct_${m.merchantId}" type="number" step="0.01" placeholder="${d.config.defaultFeePercent}" value="${m.customFeePercent ?? ''}" style="width:76px;" /></td>
+          <td><input id="flt_${m.merchantId}" type="number" step="0.01" placeholder="${d.config.defaultFlatFeeInr}" value="${m.customFlatFeeInr ?? ''}" style="width:76px;" /></td>
+          <td>
+            <select id="st_${m.merchantId}">
+              <option value="ACTIVE" ${m.status === 'ACTIVE' ? 'selected' : ''}>ACTIVE</option>
+              <option value="PENDING" ${m.status === 'PENDING' ? 'selected' : ''}>PENDING</option>
+              <option value="SUSPENDED" ${m.status === 'SUSPENDED' ? 'selected' : ''}>SUSPENDED</option>
+            </select>
+          </td>
+          <td><button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveMerchant('${m.merchantId}')">Save</button></td>
+        </tr>
+      `).join('');
+    }
+    async function saveGlobalCharges(e) {
+      e.preventDefault();
+      const res = await fetch('/api/v1/admin/platform-charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({
+          defaultFeePercent: Number(document.getElementById('gFeePct').value),
+          defaultFlatFeeInr: Number(document.getElementById('gFlatInr').value),
+          autoApproveMerchants: document.getElementById('gAutoApprove').value === 'true'
+        })
+      });
+      if (res.ok) {
+        document.getElementById('gStatus').textContent = '✓ Saved!';
+        loadAll();
+      }
+    }
+    async function saveMerchant(merchantId) {
+      const pct = document.getElementById('pct_' + merchantId).value;
+      const flt = document.getElementById('flt_' + merchantId).value;
+      const status = document.getElementById('st_' + merchantId).value;
+      await fetch('/api/v1/admin/platform-charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({
+          merchantId,
+          customFeePercent: pct === '' ? null : Number(pct),
+          customFlatFeeInr: flt === '' ? null : Number(flt),
+          status
+        })
+      });
+      loadAll();
+    }
+    if (localStorage.getItem('youpi_admin_token')) loadAll();
+  </script>
+</body>
+</html>

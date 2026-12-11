@@ -6,6 +6,7 @@ import { getDatabase, ensureDatabaseInitialized, runMigrations } from '../packag
 import { createPaymentApp } from '../apps/payment-api/src/index.js';
 import { CheckoutServer } from '../apps/checkout-portal/src/server.js';
 import { AdminServer } from '../apps/merchant-admin/src/server.js';
+import { createMerchantPortalHandler } from './merchant-portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -82,17 +83,27 @@ const paymentApp = createPaymentApp(db);
 const paymentRawServer = paymentApp.rawServer;
 const checkoutRawServer = new CheckoutServer().createServer();
 const adminRawServer = new AdminServer({ db }).createServer();
+const handleMerchantPortal = createMerchantPortalHandler({
+  db,
+  paymentRawServer,
+  brandName: BRAND_NAME,
+  singleOrigin: process.env.YOUPI_SINGLE_ORIGIN_URL
+});
 
 const landingHtml = fs.readFileSync(path.join(__dirname, 'landing.html'), 'utf8');
 
 // IMPORTANT: LiteSpeed lsnode.js intercepts the single .listen() call in the process.
-const gateway = http.createServer((req, res) => {
+const gateway = http.createServer(async (req, res) => {
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0];
 
   if (pathname === '/' && req.method === 'GET') {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(landingHtml);
+  }
+
+  if (await handleMerchantPortal(req, res, pathname)) {
+    return;
   }
 
   // In-process supervisor status for Admin Hub (/api/services & /api/logs/stream)

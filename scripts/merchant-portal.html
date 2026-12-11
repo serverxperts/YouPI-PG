@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{BRAND_NAME}} — Merchant Portal</title>
+  <style>
+    :root { --bg:#070b14; --card:#111827; --border:rgba(148,163,184,0.16); --text:#f8fafc; --muted:#94a3b8; --accent:#0ea5e9; --green:#34d399; --red:#f87171; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    a { color:var(--accent); text-decoration:none; }
+    .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-bottom:1px solid var(--border); background:rgba(11,17,32,0.9); position:sticky; top:0; z-index:20; }
+    .brand { font-weight:800; font-size:1.15rem; color:#fff; display:flex; align-items:center; gap:8px; }
+    .container { max-width:1060px; margin:0 auto; padding:28px 20px; }
+    .auth-box { max-width:460px; margin:28px auto; background:var(--card); border:1px solid var(--border); border-radius:16px; padding:28px; }
+    .tabs { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:20px; }
+    .tab { padding:10px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--muted); font-weight:600; cursor:pointer; }
+    .tab.active { background:rgba(14,165,233,0.16); border-color:var(--accent); color:#fff; }
+    label { display:block; font-size:0.84rem; color:var(--muted); margin:12px 0 5px; }
+    input { width:100%; padding:10px 12px; border-radius:10px; border:1px solid var(--border); background:#0b1120; color:#fff; font-size:0.95rem; }
+    input:focus { outline:none; border-color:var(--accent); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:11px 18px; border-radius:10px; border:none; background:linear-gradient(135deg,#0ea5e9,#6366f1); color:#fff; font-weight:700; cursor:pointer; font-size:0.94rem; }
+    .btn:hover { opacity:0.94; }
+    .btn-sm { padding:7px 13px; font-size:0.84rem; }
+    .btn-ghost { background:rgba(255,255,255,0.06); border:1px solid var(--border); }
+    .msg { margin-top:12px; font-size:0.88rem; padding:10px; border-radius:8px; display:none; }
+    .msg.err { display:block; background:rgba(248,113,113,0.14); color:var(--red); border:1px solid rgba(248,113,113,0.3); }
+    .msg.ok { display:block; background:rgba(52,211,153,0.14); color:var(--green); border:1px solid rgba(52,211,153,0.3); }
+    .grid-4 { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:22px; }
+    .grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-bottom:22px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; }
+    .stat-label { font-size:0.8rem; color:var(--muted); }
+    .stat-val { font-size:1.5rem; font-weight:800; margin-top:4px; }
+    table { width:100%; border-collapse:collapse; font-size:0.88rem; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; }
+    .badge { padding:3px 9px; border-radius:999px; font-size:0.75rem; font-weight:700; }
+    .badge-ok { background:rgba(52,211,153,0.14); color:var(--green); }
+    .badge-warn { background:rgba(251,191,36,0.15); color:#fbbf24; }
+    code { background:#0b1120; padding:3px 7px; border-radius:6px; font-size:0.82rem; color:#7dd3fc; word-break:break-all; }
+    @media (max-width:850px) { .grid-4, .grid-2 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <a class="brand" href="/">⚡ {{BRAND_NAME}}</a>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <a href="/" style="color:var(--muted);font-size:0.9rem;">Home</a>
+      <button id="btnLogout" class="btn btn-sm btn-ghost" style="display:none;" onclick="logout()">Logout</button>
+    </div>
+  </div>
+
+  <div class="container">
+    <!-- Auth View -->
+    <div id="authView" class="auth-box" style="display:none;">
+      <div class="tabs">
+        <button id="tabRegister" class="tab active" onclick="switchTab('register')">Create Merchant ID</button>
+        <button id="tabLogin" class="tab" onclick="switchTab('login')">Merchant Login</button>
+      </div>
+      <div id="chargeBanner" style="font-size:0.84rem;color:#7dd3fc;background:rgba(14,165,233,0.1);border:1px solid rgba(14,165,233,0.25);padding:10px 12px;border-radius:10px;margin-bottom:14px;">
+        Loading platform charges...
+      </div>
+
+      <form id="registerForm" onsubmit="submitRegister(event)">
+        <label>Your Full Name</label>
+        <input id="regName" required placeholder="e.g. Rohan Kumar" />
+        <label>Business / Store Name</label>
+        <input id="regBiz" required placeholder="e.g. Rohan Electronics" />
+        <label>Email Address</label>
+        <input id="regEmail" type="email" required placeholder="you@example.com" />
+        <label>Mobile Number</label>
+        <input id="regMobile" required placeholder="9876543210" />
+        <label>Your UPI ID (for receiving payments)</label>
+        <input id="regUpi" placeholder="yourname@okaxis" />
+        <label>Password (min 6 characters)</label>
+        <input id="regPass" type="password" minlength="6" required placeholder="••••••" />
+        <button class="btn" style="width:100%;margin-top:16px;" type="submit">Create Merchant Account</button>
+      </form>
+
+      <form id="loginForm" style="display:none;" onsubmit="submitLogin(event)">
+        <label>Email Address</label>
+        <input id="logEmail" type="email" required placeholder="you@example.com" />
+        <label>Password</label>
+        <input id="logPass" type="password" required placeholder="••••••" />
+        <button class="btn" style="width:100%;margin-top:16px;" type="submit">Login to Merchant Dashboard</button>
+      </form>
+      <div id="authMsg" class="msg"></div>
+    </div>
+
+    <!-- Dashboard View -->
+    <div id="dashView" style="display:none;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+        <div>
+          <h2 id="dashBizName" style="margin:0;">Merchant Dashboard</h2>
+          <div id="dashMeta" style="font-size:0.86rem;color:var(--muted);margin-top:3px;"></div>
+        </div>
+        <span id="dashChargePill" class="badge badge-ok">Platform Charge: 1.5%</span>
+      </div>
+
+      <div class="grid-4">
+        <div class="card"><div class="stat-label">Successful Payments</div><div class="stat-val" id="stCount">0</div></div>
+        <div class="card"><div class="stat-label">Gross Collected</div><div class="stat-val" id="stGross">₹0.00</div></div>
+        <div class="card"><div class="stat-label">Platform Charges</div><div class="stat-val" id="stCharges" style="color:#fbbf24;">₹0.00</div></div>
+        <div class="card"><div class="stat-label">Net Settlement</div><div class="stat-val" id="stNet" style="color:var(--green);">₹0.00</div></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h3 style="margin-top:0;">Create Payment Link</h3>
+          <form onsubmit="createPayment(event)">
+            <label>Amount (INR ₹)</label>
+            <input id="payAmt" type="number" min="1" step="0.01" value="10" required />
+            <label>Customer Name</label>
+            <input id="payCust" value="Test Customer" required />
+            <label>Customer Mobile</label>
+            <input id="payMob" value="9999999999" required />
+            <button class="btn" style="margin-top:14px;width:100%;" type="submit">Generate Checkout Link</button>
+          </form>
+          <div id="payResult" class="msg"></div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">UPI &amp; API Credentials</h3>
+          <div style="font-size:0.84rem;color:var(--muted);margin-bottom:6px;">Merchant ID: <code id="credId"></code></div>
+          <div style="font-size:0.84rem;color:var(--muted);margin-bottom:12px;">API Key: <code id="credKey"></code></div>
+          <form onsubmit="saveMerchantSettings(event)">
+            <label>Receiving UPI ID (VPA)</label>
+            <input id="setUpi" placeholder="yourname@okaxis" />
+            <label>Payee Display Name</label>
+            <input id="setPayee" />
+            <label>Webhook URL (optional, HTTPS)</label>
+            <input id="setWebhook" placeholder="https://yoursite.com/webhook" />
+            <button class="btn btn-sm" style="margin-top:14px;" type="submit">Save Settings</button>
+          </form>
+          <div id="setMsg" class="msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0;">Recent Transactions</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Order ID</th><th>Customer</th><th>Amount</th><th>Charge</th><th>Net</th><th>Status</th><th>UTR</th><th>Link</th></tr>
+            </thead>
+            <tbody id="txBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    function switchTab(mode) {
+      document.getElementById('tabRegister').classList.toggle('active', mode === 'register');
+      document.getElementById('tabLogin').classList.toggle('active', mode === 'login');
+      document.getElementById('registerForm').style.display = mode === 'register' ? 'block' : 'none';
+      document.getElementById('loginForm').style.display = mode === 'login' ? 'block' : 'none';
+      document.getElementById('authMsg').className = 'msg';
+    }
+
+    function showMsg(id, text, isErr) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.className = 'msg ' + (isErr ? 'err' : 'ok');
+    }
+
+    async function loadCharges() {
+      try {
+        const res = await fetch('/api/public/charges');
+        const d = await res.json();
+        document.getElementById('chargeBanner').textContent =
+          `Current Platform Fee: ${d.feePercent}% + ₹${Number(d.flatFeeInr || 0).toFixed(2)} per successful transaction`;
+      } catch {}
+    }
+
+    async function submitRegister(e) {
+      e.preventDefault();
+      const res = await fetch('/api/public/merchants/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerName: document.getElementById('regName').value,
+          businessName: document.getElementById('regBiz').value,
+          email: document.getElementById('regEmail').value,
+          mobile: document.getElementById('regMobile').value,
+          upiId: document.getElementById('regUpi').value,
+          password: document.getElementById('regPass').value
+        })
+      });
+      const d = await res.json();
+      if (!res.ok) return showMsg('authMsg', d.error || 'Registration failed', true);
+      await loadDashboard();
+    }
+
+    async function submitLogin(e) {
+      e.preventDefault();
+      const res = await fetch('/api/public/merchants/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('logEmail').value,
+          password: document.getElementById('logPass').value
+        })
+      });
+      const d = await res.json();
+      if (!res.ok) return showMsg('authMsg', d.error || 'Login failed', true);
+      await loadDashboard();
+    }
+
+    async function logout() {
+      await fetch('/api/public/merchants/logout', { method: 'POST' });
+      location.href = '/merchant';
+    }
+
+    async function loadDashboard() {
+      const res = await fetch('/api/merchant/me');
+      if (!res.ok) {
+        document.getElementById('authView').style.display = 'block';
+        document.getElementById('dashView').style.display = 'none';
+        document.getElementById('btnLogout').style.display = 'none';
+        if (location.pathname.includes('login')) switchTab('login');
+        return;
+      }
+      const d = await res.json();
+      document.getElementById('authView').style.display = 'none';
+      document.getElementById('dashView').style.display = 'block';
+      document.getElementById('btnLogout').style.display = 'inline-flex';
+      document.getElementById('dashBizName').textContent = d.businessName;
+      document.getElementById('dashMeta').textContent = `${d.ownerName} (${d.email}) · Status: ${d.status}`;
+      document.getElementById('dashChargePill').textContent =
+        `Platform Charge: ${d.charges.feePercent}% + ₹${Number(d.charges.flatFeeInr || 0).toFixed(2)}`;
+      document.getElementById('stCount').textContent = d.stats.successCount;
+      document.getElementById('stGross').textContent = `₹${d.stats.grossInr.toFixed(2)}`;
+      document.getElementById('stCharges').textContent = `₹${d.stats.chargesInr.toFixed(2)}`;
+      document.getElementById('stNet').textContent = `₹${d.stats.netInr.toFixed(2)}`;
+      document.getElementById('credId').textContent = d.merchantId;
+      document.getElementById('credKey').textContent = d.apiKey;
+      document.getElementById('setUpi').value = d.upiId || '';
+      document.getElementById('setPayee').value = d.payeeName || d.businessName;
+      document.getElementById('setWebhook').value = d.webhookUrl || '';
+
+      const tb = document.getElementById('txBody');
+      if (!d.transactions.length) {
+        tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;">No transactions yet. Create your first payment link above!</td></tr>';
+      } else {
+        tb.innerHTML = d.transactions.map(t => `
+          <tr>
+            <td><code>${t.orderId || t.id}</code></td>
+            <td>${t.customerName}</td>
+            <td>₹${t.amountInr.toFixed(2)}</td>
+            <td style="color:#fbbf24;">₹${t.chargeInr.toFixed(2)}</td>
+            <td style="color:var(--green);">₹${t.netInr.toFixed(2)}</td>
+            <td><span class="badge ${t.status === 'PAID' || t.status === 'COMPLETED' ? 'badge-ok' : 'badge-warn'}">${t.status}</span></td>
+            <td>${t.utr}</td>
+            <td><a href="${t.checkoutUrl}" target="_blank">Open ↗</a></td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    async function saveMerchantSettings(e) {
+      e.preventDefault();
+      const res = await fetch('/api/merchant/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          upiId: document.getElementById('setUpi').value,
+          payeeName: document.getElementById('setPayee').value,
+          webhookUrl: document.getElementById('setWebhook').value
+        })
+      });
+      const d = await res.json();
+      if (!res.ok) return showMsg('setMsg', d.error || 'Failed to save', true);
+      showMsg('setMsg', 'Settings saved!', false);
+      loadDashboard();
+    }
+
+    async function createPayment(e) {
+      e.preventDefault();
+      const res = await fetch('/api/merchant/create-payment', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amountInr: Number(document.getElementById('payAmt').value),
+          customerName: document.getElementById('payCust').value,
+          customerMobile: document.getElementById('payMob').value
+        })
+      });
+      const d = await res.json();
+      if (!res.ok) return showMsg('payResult', d.error || 'Failed to create payment', true);
+      const url = d.checkoutUrl || d.paymentUrl || (`/checkout/${d.sessionId || d.id}`);
+      const el = document.getElementById('payResult');
+      el.className = 'msg ok';
+      el.innerHTML = `Payment Link Ready (Fee ₹${d.charges.feeInr.toFixed(2)}, Net ₹${d.charges.netInr.toFixed(2)}): <br><a href="${url}" target="_blank"><strong>${url} ↗</strong></a>`;
+      loadDashboard();
+    }
+
+    loadCharges();
+    loadDashboard();
+  </script>
+</body>
+</html>
