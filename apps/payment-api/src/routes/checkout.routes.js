@@ -263,10 +263,9 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
     }
   } catch (err) {}
 
-  if (!smsHealthy) {
+  if (!smsHealthy && process.env.SMS_OBSERVER_URL) {
     try {
-      const smsBaseUrl = process.env.SMS_OBSERVER_URL || `http://127.0.0.1:${process.env.SMS_OBSERVER_PORT || 6002}`;
-      const res = await fetch(new URL('/api/browser/status', smsBaseUrl), {
+      const res = await fetch(new URL('/api/browser/status', process.env.SMS_OBSERVER_URL), {
           headers: { 'Authorization': `Bearer ${getObserverToken()}` },
           signal: AbortSignal.timeout(800)
         });
@@ -283,81 +282,71 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
 
   // 2. Check Gmail OAuth Configuration & Active Poller
   try {
-    const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(merchantId) : null;
-    const defaultMerchant = (merchantId !== '00000000-0000-0000-0000-000000000001' && ctx.merchantRepo?.findById)
-      ? ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001')
-      : null;
-    const gmailConfig = (merchant?.branding?.gmailConfig?.refreshToken || merchant?.branding?.gmailConfig?.apiKey)
-      ? merchant.branding.gmailConfig
-      : (defaultMerchant?.branding?.gmailConfig || {});
-    const hasRefreshToken = Boolean(gmailConfig.refreshToken && gmailConfig.refreshToken.trim());
-    const hasApiKey = Boolean(gmailConfig.apiKey && gmailConfig.apiKey.trim());
-
-    if (hasRefreshToken || hasApiKey) {
-      let pollerActive = false;
-      const gmailBaseUrl = process.env.GMAIL_OBSERVER_URL || `http://127.0.0.1:${process.env.GMAIL_OBSERVER_PORT || process.env.PORT || 6003}`;
-
-      try {
-        const res = await fetch(new URL('/health', gmailBaseUrl), { signal: AbortSignal.timeout(800) });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.status === 'UP') {
-            pollerActive = true;
-          }
-        }
-      } catch (e) {}
-
-      if (!pollerActive) {
-        try {
-          const res = await fetch(new URL('/api/browser/status', gmailBaseUrl), {
-          headers: { 'Authorization': `Bearer ${getObserverToken()}` },
-          signal: AbortSignal.timeout(800)
-        });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.isLoggedIn || data.status === 'CONNECTED' || data.isPolling) {
-              pollerActive = true;
-            }
-          }
-        } catch (e) {}
-      }
-
-      if (!pollerActive) {
-        try {
-          const res = await fetch(`http://127.0.0.1:6099/health`, { signal: AbortSignal.timeout(800) });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.status === 'UP' && (data.isPolling || data.pollerActive !== false)) {
-              pollerActive = true;
-            }
-          }
-        } catch (e) {}
-      }
-
-      if (pollerActive || hasRefreshToken) {
+    if (ctx.gmailPoller) {
+      const hasInProcessToken = Boolean(ctx.gmailPoller.credentials?.refreshToken);
+      const isPollerUp = ctx.gmailPoller.isRunning || ctx.gmailPoller.lifecycleState === 'ACTIVE';
+      if (hasInProcessToken && isPollerUp) {
         gmailHealthy = true;
         gmailReason = 'Gmail OAuth connected and actively polling';
-      } else {
-        gmailReason = 'Gmail OAuth configured but observer service is offline';
+      } else if (hasInProcessToken) {
+        gmailReason = 'Gmail OAuth configured but observer poller is paused';
       }
-    } else {
-      // Check if browser-based Gmail automator is actively logged in
-      try {
-        const gmailBaseUrl = process.env.GMAIL_OBSERVER_URL || `http://127.0.0.1:${process.env.GMAIL_OBSERVER_PORT || 6003}`;
-        const res = await fetch(new URL('/api/browser/status', gmailBaseUrl), {
-          headers: { 'Authorization': `Bearer ${getObserverToken()}` },
-          signal: AbortSignal.timeout(800)
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.isLoggedIn === true && data.status === 'CONNECTED') {
-            gmailHealthy = true;
-            gmailReason = 'Gmail browser automator logged in';
-          }
-        }
-      } catch (e) {}
+    }
 
-      if (!gmailHealthy) {
+    if (!gmailHealthy) {
+      const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(merchantId) : null;
+      const defaultMerchant = (merchantId !== '00000000-0000-0000-0000-000000000001' && ctx.merchantRepo?.findById)
+        ? ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001')
+        : null;
+      const gmailConfig = (merchant?.branding?.gmailConfig?.refreshToken || merchant?.branding?.gmailConfig?.apiKey)
+        ? merchant.branding.gmailConfig
+        : (defaultMerchant?.branding?.gmailConfig || {});
+      const hasRefreshToken = Boolean(gmailConfig.refreshToken && gmailConfig.refreshToken.trim());
+      const hasApiKey = Boolean(gmailConfig.apiKey && gmailConfig.apiKey.trim());
+      const gmailBaseUrl = (process.env.GMAIL_OBSERVER_URL || process.env.YOUPI_SINGLE_ORIGIN_URL || '').trim();
+
+      if (hasRefreshToken || hasApiKey) {
+        let pollerActive = false;
+        if (gmailBaseUrl) {
+          try {
+            const res = await fetch(new URL('/api/browser/status', gmailBaseUrl), {
+              headers: { 'Authorization': `Bearer ${getObserverToken()}` },
+              signal: AbortSignal.timeout(800)
+            });
+            if (res.ok) {
+              const data = await res.json();
+              if (data.isLoggedIn || data.status === 'CONNECTED' || data.isPolling) {
+                pollerActive = true;
+              }
+            }
+          } catch (e) {}
+        }
+
+        if (pollerActive || hasRefreshToken) {
+          gmailHealthy = true;
+          gmailReason = 'Gmail OAuth connected and actively polling';
+        } else {
+          gmailReason = 'Gmail OAuth configured but observer service is offline';
+        }
+      } else if (gmailBaseUrl) {
+        try {
+          const res = await fetch(new URL('/api/browser/status', gmailBaseUrl), {
+            headers: { 'Authorization': `Bearer ${getObserverToken()}` },
+            signal: AbortSignal.timeout(800)
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.isLoggedIn === true && data.status === 'CONNECTED') {
+              gmailHealthy = true;
+              gmailReason = 'Gmail browser automator logged in';
+            }
+          }
+        } catch (e) {}
+
+        if (!gmailHealthy) {
+          gmailReason = 'Gmail OAuth not configured';
+        }
+      } else {
         gmailReason = 'Gmail OAuth not configured';
       }
     }

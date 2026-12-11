@@ -116,6 +116,10 @@ const gmailPoller = new GmailPoller({
   receivingAccountId: process.env.RECEIVING_ACCOUNT_ID || '00000000-0000-0000-0000-000000000002',
   apiBaseUrl: process.env.YOUPI_SINGLE_ORIGIN_URL
 });
+if (paymentApp.context) {
+  paymentApp.context.gmailPoller = gmailPoller;
+}
+process.env.GMAIL_OBSERVER_URL = process.env.GMAIL_OBSERVER_URL || process.env.YOUPI_SINGLE_ORIGIN_URL;
 const gmailRawServer = new GmailObserverServer({ poller: gmailPoller }).createServer();
 setTimeout(() => {
   gmailPoller.startBootLifecycle().catch(() => {});
