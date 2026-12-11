@@ -1805,7 +1805,7 @@
                           style="display:inline-flex; align-items:center; gap:3px; margin-top:2px;">
                           <span style="font-size:11px;">🛡️</span>
                           <span id="mockupTrustBadgeText"
-                            style="font-size:10px; font-weight:700; color:rgba(255,255,255,0.92);">YouPI PG Verified
+                            style="font-size:10px; font-weight:700; color:rgba(255,255,255,0.92);">{{APP_NAME}} Verified
                             Business</span>
                         </div>
                       </div>
@@ -2867,7 +2867,7 @@
               </p>
             </div>
             <div style="display:flex; align-items:center; gap:0.75rem;">
-              <a href="http://localhost:5000" id="btnOpenStoreLink" target="_blank" class="btn btn-secondary"
+              <a href="/" id="btnOpenStoreLink" target="_blank" class="btn btn-secondary"
                 style="font-size:0.85rem; padding:0.6rem 1.1rem; text-decoration:none;">
                 🌐 Open Store (5000) ↗
               </a>
@@ -4250,8 +4250,8 @@
                 <button class="btn btn-danger" style="padding:0.3rem 0.65rem; font-size:0.75rem;" onclick="stopService(${jsArg(s.id)})">⏹ Stop</button>
                 <button class="btn btn-secondary" style="padding:0.3rem 0.65rem; font-size:0.75rem;" onclick="restartService(${jsArg(s.id)})">🔄 Restart</button>
               `}
-              ${isRunning && s.port ? `
-                <a href="http://localhost:${s.port}" target="_blank" class="btn btn-secondary" style="padding:0.3rem 0.55rem; font-size:0.75rem; text-decoration:none;" title="Open in browser">↗</a>
+              ${isRunning && (s.publicUrl || s.port) ? `
+                <a href="${escapeHtml(s.publicUrl || window.location.origin)}" target="_blank" class="btn btn-secondary" style="padding:0.3rem 0.55rem; font-size:0.75rem; text-decoration:none;" title="Open in browser">↗</a>
               ` : ''}
             </div>
           </td>
@@ -5875,7 +5875,7 @@
 
     // --- GMAIL DIRECT API & AUTOMATED GOOGLE LOGIN ---
     function copyGmailRedirectUri() {
-      const uri = document.getElementById('gmailRedirectUriInput')?.value || 'http://localhost:6003/oauth/callback';
+      const uri = document.getElementById('gmailRedirectUriInput')?.value || `${window.location.origin}/oauth/callback`;
       navigator.clipboard.writeText(uri).then(() => {
         showAdminToast('Redirect URI copied to clipboard!');
       });
@@ -6007,7 +6007,7 @@
         if (document.getElementById('gmailClientSecretInput')) document.getElementById('gmailClientSecretInput').value = cfg.clientSecret || data.clientSecret || '';
         if (document.getElementById('gmailRefreshTokenInput')) document.getElementById('gmailRefreshTokenInput').value = cfg.refreshToken || '';
 
-        const redirectUri = data.redirectUri || 'http://localhost:6003/oauth/callback';
+        const redirectUri = data.redirectUri || `${window.location.origin}/oauth/callback`;
         if (document.getElementById('gmailRedirectUriInput')) document.getElementById('gmailRedirectUriInput').value = redirectUri;
         if (document.getElementById('guideProdUri')) document.getElementById('guideProdUri').textContent = redirectUri;
 

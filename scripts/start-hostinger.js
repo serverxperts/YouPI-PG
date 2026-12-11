@@ -98,10 +98,11 @@ const gateway = http.createServer((req, res) => {
   // In-process supervisor status for Admin Hub (/api/services & /api/logs/stream)
   if (pathname === '/api/services' && req.method === 'GET') {
     const upSec = Math.floor(process.uptime());
+    const origin = process.env.YOUPI_SINGLE_ORIGIN_URL;
     const services = [
-      { id: 'payment-api', name: 'Payment Core REST API', port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
-      { id: 'checkout-portal', name: `${BRAND_NAME} Checkout Portal`, port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
-      { id: 'merchant-admin', name: `${BRAND_NAME} Merchant Admin`, port: PUBLIC_PORT, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec }
+      { id: 'payment-api', name: 'Payment Core REST API', port: PUBLIC_PORT, publicUrl: `${origin}/health`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+      { id: 'checkout-portal', name: `${BRAND_NAME} Checkout Portal`, port: PUBLIC_PORT, publicUrl: `${origin}/`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+      { id: 'merchant-admin', name: `${BRAND_NAME} Merchant Admin`, port: PUBLIC_PORT, publicUrl: `${origin}/admin`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec }
     ];
     res.writeHead(200, { 'Content-Type': 'application/json' });
     return res.end(JSON.stringify(services));
