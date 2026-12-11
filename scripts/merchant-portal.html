@@ -7,21 +7,21 @@
   <link rel="icon" type="image/png" href="/assets/aradhya-pay-icon.png" />
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --ink: #0f172a;
-      --body: #475569;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --brand: #0369a1;
-      --brand-hover: #075985;
-      --brand-soft: #e0f2fe;
-      --success: #059669;
-      --success-soft: #ecfdf5;
-      --warn: #b45309;
-      --warn-soft: #fffbeb;
-      --danger: #dc2626;
-      --danger-soft: #fef2f2;
+      --bg: #090d16;
+      --card: #111827;
+      --ink: #f8fafc;
+      --body: #cbd5e1;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.16);
+      --brand: #0ea5e9;
+      --brand-hover: #0284c7;
+      --brand-soft: rgba(14, 165, 233, 0.14);
+      --success: #34d399;
+      --success-soft: rgba(52, 211, 153, 0.14);
+      --warn: #fbbf24;
+      --warn-soft: rgba(251, 191, 36, 0.14);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.14);
     }
     * { box-sizing: border-box; }
     body {
@@ -38,7 +38,7 @@
 
     /* Header */
     .topbar {
-      background: #ffffff;
+      background: #0b1120;
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
@@ -113,9 +113,9 @@
       cursor: pointer;
     }
     .tab.active {
-      background: #ffffff;
+      background: #1e293b;
       color: var(--ink);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
     }
     .fee-notice {
       font-size: 0.84rem;
@@ -140,7 +140,7 @@
       padding: 10px 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #ffffff;
+      background: #0b1120;
       color: var(--ink);
       font-size: 0.93rem;
       transition: border-color 0.15s ease, box-shadow 0.15s ease;
@@ -170,11 +170,11 @@
     .btn:hover { background: var(--brand-hover); }
     .btn-sm { padding: 7px 12px; font-size: 0.82rem; }
     .btn-outline {
-      background: #ffffff;
+      background: #111827;
       color: var(--ink);
       border: 1px solid var(--border);
     }
-    .btn-outline:hover { background: var(--bg); }
+    .btn-outline:hover { background: #1e293b; }
 
     .msg {
       margin-top: 14px;
@@ -183,8 +183,8 @@
       font-size: 0.88rem;
       display: none;
     }
-    .msg.err { display: block; background: var(--danger-soft); color: var(--danger); border: 1px solid #fecaca; }
-    .msg.ok { display: block; background: var(--success-soft); color: var(--success); border: 1px solid #a7f3d0; }
+    .msg.err { display: block; background: var(--danger-soft); color: var(--danger); border: 1px solid rgba(248, 113, 113, 0.3); }
+    .msg.ok { display: block; background: var(--success-soft); color: var(--success); border: 1px solid rgba(52, 211, 153, 0.3); }
 
     /* Dashboard */
     .dash-header {

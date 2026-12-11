@@ -7,17 +7,17 @@
   <link rel="icon" type="image/png" href="/assets/aradhya-pay-icon.png" />
   <style>
     :root {
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --ink: #0f172a;
-      --body: #475569;
-      --muted: #64748b;
-      --border: #e2e8f0;
-      --brand: #0369a1;
-      --brand-hover: #075985;
-      --success: #059669;
-      --danger: #dc2626;
-      --warn: #b45309;
+      --bg: #090d16;
+      --card: #111827;
+      --ink: #f8fafc;
+      --body: #cbd5e1;
+      --muted: #94a3b8;
+      --border: rgba(148, 163, 184, 0.16);
+      --brand: #0ea5e9;
+      --brand-hover: #0284c7;
+      --success: #34d399;
+      --danger: #ef4444;
+      --warn: #fbbf24;
     }
     * { box-sizing: border-box; }
     body {
@@ -31,7 +31,7 @@
     a { color: var(--brand); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .topbar {
-      background: #ffffff;
+      background: #0b1120;
       border-bottom: 1px solid var(--border);
       position: sticky;
       top: 0;
@@ -69,7 +69,7 @@
       padding: 9px 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
-      background: #ffffff;
+      background: #0b1120;
       color: var(--ink);
       font-size: 0.92rem;
     }
@@ -161,7 +161,7 @@
       <div class="card" style="padding:0;overflow:hidden;">
         <div style="padding:18px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
           <h2 style="margin:0;">Registered Merchants</h2>
-          <button class="btn btn-sm" style="background:#fff;color:var(--ink);border-color:var(--border);" onclick="loadAll()">Refresh</button>
+          <button class="btn btn-sm" style="background:#1e293b;color:var(--ink);border-color:var(--border);" onclick="loadAll()">Refresh</button>
         </div>
         <div class="table-wrap">
           <table>
