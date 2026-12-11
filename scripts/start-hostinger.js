@@ -106,10 +106,11 @@ const gmailPoller = new GmailPoller({
 const gmailRawServer = new GmailObserverServer({ poller: gmailPoller }).createServer();
 setTimeout(() => {
   gmailPoller.startBootLifecycle().catch(() => {});
-}, 2500);
+}, 300);
 const handleMerchantPortal = createMerchantPortalHandler({
   db,
   paymentRawServer,
+  gmailPoller,
   brandName: BRAND_NAME,
   singleOrigin: process.env.YOUPI_SINGLE_ORIGIN_URL
 });
@@ -172,6 +173,9 @@ const gateway = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/v1/admin/observers' && req.method === 'GET') {
+      if (gmailPoller.lifecycleState !== 'ACTIVE' || !gmailPoller.isRunning) {
+        try { await gmailPoller.startBootLifecycle(); } catch {}
+      }
       const devices = rawDb.prepare('SELECT * FROM android_devices ORDER BY created_at DESC').all();
       const now = Date.now();
       const androidHealth = devices.map(d => {

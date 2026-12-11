@@ -186,7 +186,7 @@ export function computeChargePaise(amountPaise, feePercent, flatFeePaise) {
   };
 }
 
-export function createMerchantPortalHandler({ db, paymentRawServer, brandName, singleOrigin }) {
+export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller = null, brandName, singleOrigin }) {
   const rawDb = db.db || db;
   initMerchantPortalSchema(rawDb);
   const portalHtml = fs.readFileSync(path.join(__dirname, 'merchant-portal.html'), 'utf8');
@@ -479,6 +479,14 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         return true;
       }
       if (reg.status === 'PAYMENT_SUBMITTED' || reg.status === 'AWAITING_PAYMENT') {
+        if (gmailPoller) {
+          try {
+            if (gmailPoller.lifecycleState !== 'ACTIVE' || !gmailPoller.isRunning) {
+              await gmailPoller.startBootLifecycle();
+            }
+            await gmailPoller.pollCycle();
+          } catch {}
+        }
         const autoCreated = tryAutoVerifyRegistration(reg);
         if (autoCreated) {
           reg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);

@@ -443,8 +443,8 @@
       <nav class="nav-menu">
         <a href="#features">Features</a>
         <a href="#dashboard">Dashboard</a>
+        <a href="#developers">API Docs</a>
         <a href="#pricing">Pricing</a>
-        <a href="/health">API Status</a>
       </nav>
       <div class="nav-actions">
         <a class="btn btn-outline" href="/merchant">Login</a>
@@ -715,6 +715,46 @@
       </div>
     </section>
 
+    <!-- Developer API Integration (Multi-Language) -->
+    <section id="developers" class="section section-soft">
+      <div class="container">
+        <div class="sec-center">
+          <span class="eyebrow">Developers</span>
+          <h2>Integrate Aradhya Pay in Your Project</h2>
+          <p>Use our REST API from any backend language. Copy the code below and replace with your Merchant ID and API Key.</p>
+        </div>
+
+        <div style="background:#ffffff;border:1px solid var(--border);border-radius:18px;padding:28px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:16px;">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-orange" id="langBtn-curl" onclick="showLang('curl')">cURL</button>
+              <button class="btn btn-outline" id="langBtn-node" onclick="showLang('node')">Node.js</button>
+              <button class="btn btn-outline" id="langBtn-php" onclick="showLang('php')">PHP</button>
+              <button class="btn btn-outline" id="langBtn-python" onclick="showLang('python')">Python</button>
+            </div>
+            <button class="btn btn-outline" type="button" onclick="copyActiveCode()" id="copyCodeBtn">Copy Code</button>
+          </div>
+
+          <pre id="apiCodeBlock" style="background:#111827;color:#f8fafc;border-radius:12px;padding:20px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:0.84rem;line-height:1.6;margin:0;"></pre>
+
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:20px;font-size:0.86rem;color:var(--body);">
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;">
+              <strong style="color:var(--ink);">1. Create Session</strong><br>
+              Call <code>POST /api/v1/payments</code> with <code>X-Merchant-Id</code> &amp; <code>X-Merchant-Key</code>.
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;">
+              <strong style="color:var(--ink);">2. Redirect to Checkout</strong><br>
+              Open the returned <code>checkoutUrl</code> so customer scans QR or pays via UPI app.
+            </div>
+            <div style="background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;">
+              <strong style="color:var(--ink);">3. Verify Status</strong><br>
+              Listen on your Webhook URL or poll <code>GET /api/v1/payments/:id</code>.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- Pricing -->
     <section id="pricing" class="section">
       <div class="container">
@@ -808,15 +848,15 @@
           <ul>
             <li><a href="#features">Features</a></li>
             <li><a href="#dashboard">Dashboard</a></li>
-            <li><a href="/stand">QR Stand Studio</a></li>
+            <li><a href="#developers">API Docs</a></li>
           </ul>
         </div>
         <div class="footer-col">
-          <h4>Operations</h4>
+          <h4>Developers</h4>
           <ul>
-            <li><a href="/admin">Admin Console</a></li>
-            <li><a href="/admin/charges">Charges &amp; Approvals</a></li>
+            <li><a href="#developers">Node.js / PHP / Python</a></li>
             <li><a href="/health">System Health</a></li>
+            <li><a href="/register">Get API Key</a></li>
           </ul>
         </div>
         <div class="footer-col">
@@ -836,6 +876,92 @@
   </footer>
 
   <script>
+    const CODE_SNIPPETS = {
+      curl: `curl -X POST https://upi.aradhyaerp.in/api/v1/payments \\
+  -H "Content-Type: application/json" \\
+  -H "X-Merchant-Id: YOUR_MERCHANT_ID" \\
+  -H "X-Merchant-Key: YOUR_API_KEY" \\
+  -d '{
+    "orderId": "ORD-1001",
+    "amount": 499,
+    "currency": "INR",
+    "customerName": "Rahul Kumar",
+    "customerMobile": "9876543210"
+  }'`,
+      node: `const res = await fetch("https://upi.aradhyaerp.in/api/v1/payments", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json",
+    "X-Merchant-Id": "YOUR_MERCHANT_ID",
+    "X-Merchant-Key": "YOUR_API_KEY"
+  },
+  body: JSON.stringify({
+    orderId: "ORD-" + Date.now(),
+    amount: 499,
+    currency: "INR",
+    customerName: "Rahul Kumar",
+    customerMobile: "9876543210"
+  })
+});
+const data = await res.json();
+// Redirect customer to data.checkoutUrl`,
+      php: `<?php
+$ch = curl_init("https://upi.aradhyaerp.in/api/v1/payments");
+curl_setopt_array($ch, [
+  CURLOPT_POST => true,
+  CURLOPT_RETURNTRANSFER => true,
+  CURLOPT_HTTPHEADER => [
+    "Content-Type: application/json",
+    "X-Merchant-Id: YOUR_MERCHANT_ID",
+    "X-Merchant-Key: YOUR_API_KEY"
+  ],
+  CURLOPT_POSTFIELDS => json_encode([
+    "orderId" => "ORD-" . time(),
+    "amount" => 499,
+    "currency" => "INR",
+    "customerName" => "Rahul Kumar",
+    "customerMobile" => "9876543210"
+  ])
+]);
+$response = json_decode(curl_exec($ch), true);
+header("Location: " . $response["checkoutUrl"]);`,
+      python: `import requests, time
+
+res = requests.post(
+    "https://upi.aradhyaerp.in/api/v1/payments",
+    headers={
+        "Content-Type": "application/json",
+        "X-Merchant-Id": "YOUR_MERCHANT_ID",
+        "X-Merchant-Key": "YOUR_API_KEY",
+    },
+    json={
+        "orderId": f"ORD-{int(time.time())}",
+        "amount": 499,
+        "currency": "INR",
+        "customerName": "Rahul Kumar",
+        "customerMobile": "9876543210",
+    },
+)
+data = res.json()
+print("Checkout URL:", data["checkoutUrl"])`
+    };
+    let activeLang = "curl";
+    function showLang(lang) {
+      activeLang = lang;
+      for (const k of Object.keys(CODE_SNIPPETS)) {
+        const b = document.getElementById("langBtn-" + k);
+        if (b) b.className = "btn " + (k === lang ? "btn-orange" : "btn-outline");
+      }
+      document.getElementById("apiCodeBlock").textContent = CODE_SNIPPETS[lang];
+    }
+    function copyActiveCode() {
+      if (navigator.clipboard) navigator.clipboard.writeText(CODE_SNIPPETS[activeLang]);
+      const btn = document.getElementById("copyCodeBtn");
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = "Copy Code"; }, 1500);
+    }
+    showLang("curl");
+
     fetch('/api/public/charges')
       .then(r => r.ok ? r.json() : null)
       .then(d => {
