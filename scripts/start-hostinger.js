@@ -92,9 +92,18 @@ const paymentApp = createPaymentApp(db);
 const paymentRawServer = paymentApp.rawServer;
 const checkoutRawServer = new CheckoutServer().createServer();
 const adminRawServer = new AdminServer({ db }).createServer();
-const gmailPoller = new GmailPoller();
+const defaultReceivingAcc = rawDb.prepare("SELECT id FROM payment_receiving_accounts WHERE merchant_id = '00000000-0000-0000-0000-000000000001' AND is_active = 1 LIMIT 1").get();
+if (defaultReceivingAcc?.id && !process.env.RECEIVING_ACCOUNT_ID) {
+  process.env.RECEIVING_ACCOUNT_ID = defaultReceivingAcc.id;
+}
+const gmailPoller = new GmailPoller({
+  receivingAccountId: process.env.RECEIVING_ACCOUNT_ID || '00000000-0000-0000-0000-000000000002',
+  apiBaseUrl: process.env.YOUPI_SINGLE_ORIGIN_URL
+});
 const gmailRawServer = new GmailObserverServer({ poller: gmailPoller }).createServer();
-gmailPoller.startBootLifecycle().catch(() => {});
+setTimeout(() => {
+  gmailPoller.startBootLifecycle().catch(() => {});
+}, 2500);
 const handleMerchantPortal = createMerchantPortalHandler({
   db,
   paymentRawServer,
