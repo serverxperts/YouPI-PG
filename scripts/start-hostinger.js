@@ -95,9 +95,10 @@ try {
 const paymentApp = createPaymentApp(db);
 const paymentRawServer = paymentApp.rawServer;
 // Route WhatsApp OTP & messages through OpenWA (whatsmsg.in) configured in Admin Dashboard
-if (paymentApp.whatsappBerryService) {
-  const originalSend = paymentApp.whatsappBerryService.sendMessage.bind(paymentApp.whatsappBerryService);
-  paymentApp.whatsappBerryService.sendMessage = async (to, message) => {
+const berryService = paymentApp.context?.whatsappBerryService || paymentApp.whatsappBerryService;
+if (berryService) {
+  const originalSend = berryService.sendMessage.bind(berryService);
+  berryService.sendMessage = async (to, message) => {
     try {
       const res = await sendViaOpenWa(rawDb, to, message);
       if (res?.success) return res;

@@ -1803,7 +1803,7 @@ export function registerCheckoutRoutes(server, ctx) {
       return;
     }
 
-    const sourceSession = (conflictingSessionId ? ctx.sessionRepo.findById(conflictingSessionId) : null) || targetSession;
+    const sourceSession = targetSession;
 
     // A settled order must not be restarted. The restarted session deliberately reuses the
     // merchant's order reference, and the unique (merchant_id, order_id) index rejects a

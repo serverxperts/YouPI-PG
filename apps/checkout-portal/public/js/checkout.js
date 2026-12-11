@@ -1359,6 +1359,24 @@
         };
       },
 
+      async clearStoredIdentity() {
+        this.currentDeviceId = null;
+        this.currentDeviceToken = null;
+        try { localStorage.removeItem('ypg_device_id'); } catch {}
+        try { localStorage.removeItem('ypg_device_token'); } catch {}
+        try {
+          const db = await this.openDb();
+          if (db) {
+            await new Promise((resolve) => {
+              const tx = db.transaction(this.storeName, 'readwrite');
+              tx.objectStore(this.storeName).delete('primary_device');
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => resolve();
+            });
+          }
+        } catch {}
+      },
+
       async getOrRegister() {
         if (this.currentDeviceId) {
           return { deviceId: this.currentDeviceId, deviceToken: this.currentDeviceToken };
@@ -1457,13 +1475,18 @@
       return headers;
     }
 
-    async function loadState() {
+    async function loadState(isRetry = false) {
       try {
         await DeviceIdentity.getOrRegister();
         const headers = getApiHeaders();
 
         const res = await fetch(`${API_BASE}/api/v1/checkout/${PAYMENT_ID}/state`, { headers });
         const data = await res.json().catch(() => ({}));
+
+        if (res.status === 409 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_SIGNATURE_INVALID'].includes(data.code)) {
+          await DeviceIdentity.clearStoredIdentity();
+          return loadState(true);
+        }
 
         if (res.status === 409 || data.error === 'DUPLICATE_SESSION_DETECTED') {
           renderDuplicateSession(data);
@@ -2589,7 +2612,7 @@
       });
     }
 
-    async function handleEndAndStartNewPayment() {
+    async function handleEndAndStartNewPayment(isRetry = false) {
       const btn = document.getElementById('btnEndAndRestartPayment') || document.getElementById('btnFailedAction');
       if (btn) {
         btn.disabled = true;
@@ -2613,11 +2636,16 @@
           headers,
           body: JSON.stringify({
             deviceId: DeviceIdentity.currentDeviceId,
+            deviceToken: DeviceIdentity.currentDeviceToken,
             conflictingSessionId
           })
         });
 
         const data = await res.json();
+        if (res.status === 401 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_CREDENTIALS_INVALID'].includes(data.error)) {
+          await DeviceIdentity.clearStoredIdentity();
+          return handleEndAndStartNewPayment(true);
+        }
         if (data.success && (data.checkoutUrl || data.newSessionId)) {
           const targetUrl = sanitizeRedirectUrl(data.checkoutUrl) || `/checkout/${data.newSessionId}`;
           window.location.href = targetUrl;
@@ -2645,8 +2673,11 @@
       }
 
       try {
-        const devQuery = DeviceIdentity.currentDeviceId ? `?deviceId=${encodeURIComponent(DeviceIdentity.currentDeviceId)}` : '';
-        const streamUrl = `${API_BASE}/api/v1/checkout/${PAYMENT_ID}/stream${devQuery}`;
+        const params = new URLSearchParams();
+        if (DeviceIdentity.currentDeviceId) params.set('deviceId', DeviceIdentity.currentDeviceId);
+        if (DeviceIdentity.currentDeviceToken) params.set('deviceToken', DeviceIdentity.currentDeviceToken);
+        const qs = params.toString();
+        const streamUrl = `${API_BASE}/api/v1/checkout/${PAYMENT_ID}/stream${qs ? '?' + qs : ''}`;
         sse = new EventSource(streamUrl);
 
         const handleRealtimePayload = (event) => {
