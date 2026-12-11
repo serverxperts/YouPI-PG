@@ -150,6 +150,13 @@ export function initMerchantPortalSchema(db) {
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS merchant_password_resets (
+      account_id TEXT PRIMARY KEY,
+      otp_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   try { rawDb.exec('ALTER TABLE merchant_accounts ADD COLUMN registration_fee_paid_inr REAL DEFAULT 0;'); } catch {}
@@ -622,6 +629,132 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         res,
         200,
         { success: true, merchantId: acc.merchant_id, businessName: acc.business_name, status: acc.status },
+        { 'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${7 * 24 * 3600}` }
+      );
+      return true;
+    }
+
+    // 4b. Merchant Forgot Login ID / Password (Send WhatsApp OTP via OpenWA)
+    if (req.method === 'POST' && pathname === '/api/public/merchants/forgot-password-init') {
+      const body = await readJsonBody(req);
+      const identifier = String(body.identifier || body.email || body.mobile || '').trim();
+      if (!identifier) {
+        json(res, 400, { error: 'Please enter your registered Email or 10-digit Mobile number.' });
+        return true;
+      }
+      const digits = identifier.replace(/[^0-9]/g, '').slice(-10);
+      const acc = identifier.includes('@')
+        ? rawDb.prepare('SELECT * FROM merchant_accounts WHERE LOWER(email) = ? LIMIT 1').get(identifier.toLowerCase())
+        : (digits.length === 10
+            ? rawDb.prepare('SELECT * FROM merchant_accounts WHERE substr(replace(replace(mobile, "+", ""), " ", ""), -10) = ? LIMIT 1').get(digits)
+            : null);
+
+      if (!acc) {
+        json(res, 404, { error: 'No merchant account found with that email or mobile number.' });
+        return true;
+      }
+
+      const existingReset = rawDb.prepare('SELECT created_at FROM merchant_password_resets WHERE account_id = ?').get(acc.id);
+      if (existingReset?.created_at) {
+        const elapsedMs = Date.now() - new Date(existingReset.created_at + 'Z').getTime();
+        if (Number.isFinite(elapsedMs) && elapsedMs < 45000) {
+          const waitSec = Math.ceil((45000 - elapsedMs) / 1000);
+          json(res, 429, { error: `Please wait ${waitSec}s before requesting another OTP.` });
+          return true;
+        }
+      }
+
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      const otpHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+      rawDb.prepare(`
+        INSERT OR REPLACE INTO merchant_password_resets (account_id, otp_hash, attempts, expires_at, created_at)
+        VALUES (?, ?, 0, datetime('now', '+5 minutes'), datetime('now'))
+      `).run(acc.id, otpHash);
+
+      const waRes = await sendViaOpenWa(
+        rawDb,
+        acc.mobile,
+        `*${brandName} — Account Recovery*\n\nYour password reset OTP is: *${otpCode}*\nLogin Email: ${acc.email}\n\nValid for 5 minutes. Do not share this OTP with anyone.`
+      );
+      if (!waRes?.success) {
+        json(res, 502, { error: waRes?.error || 'Failed to send WhatsApp OTP. Please contact support.' });
+        return true;
+      }
+
+      const [eUser, eDom] = String(acc.email).split('@');
+      const maskedEmail = eUser.slice(0, 2) + '***@' + (eDom || '');
+      const mob10 = String(acc.mobile).replace(/[^0-9]/g, '').slice(-10);
+      const maskedMobile = mob10.length === 10 ? `+91 ******${mob10.slice(-4)}` : 'your WhatsApp';
+
+      json(res, 200, {
+        success: true,
+        maskedEmail,
+        maskedMobile,
+        message: `OTP sent to ${maskedMobile} on WhatsApp.`
+      });
+      return true;
+    }
+
+    // 4c. Merchant Forgot Password Verify & Reset
+    if (req.method === 'POST' && pathname === '/api/public/merchants/forgot-password-reset') {
+      const body = await readJsonBody(req);
+      const identifier = String(body.identifier || body.email || body.mobile || '').trim();
+      const otp = String(body.otp || '').trim();
+      const newPassword = String(body.newPassword || '');
+
+      if (!identifier || !/^\d{6}$/.test(otp)) {
+        json(res, 400, { error: 'Valid email/mobile and 6-digit OTP are required.' });
+        return true;
+      }
+      if (newPassword.length < 6) {
+        json(res, 400, { error: 'New password must be at least 6 characters.' });
+        return true;
+      }
+
+      const digits = identifier.replace(/[^0-9]/g, '').slice(-10);
+      const acc = identifier.includes('@')
+        ? rawDb.prepare('SELECT * FROM merchant_accounts WHERE LOWER(email) = ? LIMIT 1').get(identifier.toLowerCase())
+        : (digits.length === 10
+            ? rawDb.prepare('SELECT * FROM merchant_accounts WHERE substr(replace(replace(mobile, "+", ""), " ", ""), -10) = ? LIMIT 1').get(digits)
+            : null);
+
+      if (!acc) {
+        json(res, 404, { error: 'Merchant account not found.' });
+        return true;
+      }
+
+      const row = rawDb.prepare(`
+        SELECT * FROM merchant_password_resets
+        WHERE account_id = ? AND expires_at > datetime('now')
+      `).get(acc.id);
+      if (!row) {
+        json(res, 400, { error: 'OTP expired or not requested. Please request a new OTP.' });
+        return true;
+      }
+      if (Number(row.attempts || 0) >= 5) {
+        rawDb.prepare('DELETE FROM merchant_password_resets WHERE account_id = ?').run(acc.id);
+        json(res, 429, { error: 'Too many invalid attempts. Please request a new OTP.' });
+        return true;
+      }
+
+      const presentedHash = crypto.createHash('sha256').update(otp).digest('hex');
+      const a = Buffer.from(presentedHash, 'hex');
+      const b = Buffer.from(row.otp_hash, 'hex');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        rawDb.prepare('UPDATE merchant_password_resets SET attempts = attempts + 1 WHERE account_id = ?').run(acc.id);
+        json(res, 401, { error: 'Invalid OTP. Please check your WhatsApp and try again.' });
+        return true;
+      }
+
+      rawDb.prepare("UPDATE merchant_accounts SET password_hash = ?, updated_at = datetime('now') WHERE id = ?")
+        .run(hashPassword(newPassword), acc.id);
+      rawDb.prepare('DELETE FROM merchant_password_resets WHERE account_id = ?').run(acc.id);
+
+      const token = signSession({ accountId: acc.id, merchantId: acc.merchant_id, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+      json(
+        res,
+        200,
+        { success: true, email: acc.email, message: `Password updated! Logged in as ${acc.email}.` },
         { 'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${7 * 24 * 3600}` }
       );
       return true;

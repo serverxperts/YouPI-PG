@@ -284,7 +284,45 @@
           <input id="logPass" type="password" required placeholder="Enter your password" />
         </div>
         <button class="btn" style="width:100%;margin-top:4px;" type="submit">Sign In to Dashboard</button>
+        <div style="text-align:center;margin-top:12px;">
+          <a href="#" onclick="openForgotView(event)" style="font-size:0.86rem;font-weight:600;">Forgot Login Email or Password?</a>
+        </div>
       </form>
+
+      <!-- Forgot Login ID / Password View -->
+      <div id="forgotView" style="display:none;">
+        <form id="forgotStep1" onsubmit="sendForgotOtp(event)">
+          <div class="field">
+            <label for="fpIdentifier">Registered Email or 10-Digit Mobile</label>
+            <input id="fpIdentifier" required placeholder="billing@company.com or 9876543210" />
+            <span class="hint">Forgot your login email? Enter your registered 10-digit mobile number — we'll send your Login Email &amp; OTP on WhatsApp.</span>
+          </div>
+          <button class="btn" style="width:100%;" type="submit" id="btnFpSend">Send WhatsApp OTP</button>
+        </form>
+
+        <form id="forgotStep2" style="display:none;" onsubmit="submitForgotReset(event)">
+          <div id="fpSentInfo" style="font-size:0.84rem;color:var(--success);background:var(--success-soft);border:1px solid rgba(74,222,128,0.28);padding:9px 12px;border-radius:8px;margin-bottom:14px;"></div>
+          <div class="field">
+            <label for="fpOtp">6-Digit WhatsApp OTP</label>
+            <input id="fpOtp" required minlength="6" maxlength="6" pattern="\d{6}" placeholder="123456" />
+          </div>
+          <div class="form-row">
+            <div class="field">
+              <label for="fpPass">New Password (min 6 chars)</label>
+              <input id="fpPass" type="password" minlength="6" required placeholder="New password" />
+            </div>
+            <div class="field">
+              <label for="fpPass2">Confirm Password</label>
+              <input id="fpPass2" type="password" minlength="6" required placeholder="Confirm password" />
+            </div>
+          </div>
+          <button class="btn" style="width:100%;" type="submit" id="btnFpReset">Reset Password &amp; Sign In</button>
+        </form>
+
+        <div style="text-align:center;margin-top:14px;">
+          <a href="#" onclick="switchTab('login');return false;" style="font-size:0.86rem;">← Back to Merchant Login</a>
+        </div>
+      </div>
       <div id="authMsg" class="msg"></div>
     </div>
 
@@ -481,6 +519,7 @@
       document.getElementById('payStep').style.display = 'none';
       document.getElementById('waitStep').style.display = 'none';
       document.getElementById('loginForm').style.display = isReg ? 'none' : 'block';
+      document.getElementById('forgotView').style.display = 'none';
       document.getElementById('authTitle').textContent = isReg ? 'Create your merchant ID' : 'Sign in to your dashboard';
       document.getElementById('authSub').textContent = isReg
         ? 'One-time activation fee. Zero per-transaction charges.'
@@ -594,6 +633,66 @@
       const d = await res.json();
       if (!res.ok) return showMsg('authMsg', d.error || 'Login failed', true);
       await loadDashboard();
+    }
+
+    function openForgotView(e) {
+      if (e) e.preventDefault();
+      document.getElementById('loginForm').style.display = 'none';
+      document.getElementById('registerForm').style.display = 'none';
+      document.getElementById('payStep').style.display = 'none';
+      document.getElementById('waitStep').style.display = 'none';
+      document.getElementById('forgotView').style.display = 'block';
+      document.getElementById('forgotStep1').style.display = 'block';
+      document.getElementById('forgotStep2').style.display = 'none';
+      document.getElementById('authTitle').textContent = 'Recover Login ID / Password';
+      document.getElementById('authSub').textContent = 'Verify via WhatsApp OTP to view your email and set a new password.';
+      document.getElementById('authMsg').className = 'msg';
+    }
+
+    async function sendForgotOtp(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnFpSend');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/public/merchants/forgot-password-init', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ identifier: document.getElementById('fpIdentifier').value.trim() })
+        });
+        const d = await res.json();
+        if (!res.ok) return showMsg('authMsg', d.error || 'Could not send OTP', true);
+        document.getElementById('authMsg').className = 'msg';
+        document.getElementById('forgotStep1').style.display = 'none';
+        document.getElementById('forgotStep2').style.display = 'block';
+        document.getElementById('fpSentInfo').textContent = `OTP sent to ${d.maskedMobile} on WhatsApp (Account: ${d.maskedEmail}).`;
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function submitForgotReset(e) {
+      e.preventDefault();
+      const p1 = document.getElementById('fpPass').value;
+      const p2 = document.getElementById('fpPass2').value;
+      if (p1 !== p2) return showMsg('authMsg', 'Passwords do not match.', true);
+      const btn = document.getElementById('btnFpReset');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/public/merchants/forgot-password-reset', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            identifier: document.getElementById('fpIdentifier').value.trim(),
+            otp: document.getElementById('fpOtp').value.trim(),
+            newPassword: p1
+          })
+        });
+        const d = await res.json();
+        if (!res.ok) return showMsg('authMsg', d.error || 'Password reset failed', true);
+        await loadDashboard();
+      } finally {
+        btn.disabled = false;
+      }
     }
 
     async function logout() {
