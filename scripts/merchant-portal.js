@@ -317,47 +317,75 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
   function tryAutoVerifyRegistration(reg) {
     if (!reg || (reg.status !== 'PAYMENT_SUBMITTED' && reg.status !== 'AWAITING_PAYMENT')) return null;
     const existingAcc = rawDb.prepare('SELECT id, merchant_id FROM merchant_accounts WHERE email = ?').get(reg.email);
-    if (existingAcc) return null;
+    if (existingAcc) {
+      rawDb.prepare(`
+        UPDATE merchant_registrations
+        SET status = 'APPROVED', merchant_id = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(existingAcc.merchant_id, reg.id);
+      return { accountId: existingAcc.id, merchantId: existingAcc.merchant_id };
+    }
 
     const expectedPaise = Math.round(Number(reg.amount_inr) * 100);
     let obs = null;
 
-    // 1. Exact UTR match when merchant submitted UTR
+    // 1. Exact or normalized UTR match when merchant submitted UTR
     if (reg.utr) {
+      const cleanUtr = String(reg.utr).trim().toUpperCase();
+      const trimmedUtr = cleanUtr.replace(/^0+/, '') || cleanUtr;
       obs = rawDb.prepare(`
         SELECT id, bank_reference_number FROM payment_observations
-        WHERE UPPER(TRIM(bank_reference_number)) = ?
-          AND amount_paise = ?
-          AND attribution_status = 'UNATTRIBUTED'
+        WHERE amount_paise = ?
+          AND attributed_payment_id IS NULL
+          AND attribution_status IN ('UNATTRIBUTED', 'UNRESOLVED', 'AMBIGUOUS')
+          AND (
+            UPPER(TRIM(COALESCE(bank_reference_number, ''))) = ?
+            OR LTRIM(UPPER(TRIM(COALESCE(bank_reference_number, ''))), '0') = ?
+            OR UPPER(COALESCE(raw_payload, '')) LIKE ?
+          )
+        ORDER BY created_at DESC
         LIMIT 1
-      `).get(String(reg.utr).trim().toUpperCase(), expectedPaise);
+      `).get(expectedPaise, cleanUtr, trimmedUtr, `%${cleanUtr}%`);
     }
 
-    // 2. Automatic zero-UTR match: match unattributed credit received after registration started
+    // 2. Automatic zero-UTR match: match unattributed credit received for this registration
     if (!obs && reg.status === 'AWAITING_PAYMENT') {
       const candidates = rawDb.prepare(`
-        SELECT id, bank_reference_number, raw_payload FROM payment_observations
-        WHERE amount_paise = ?
-          AND attribution_status = 'UNATTRIBUTED'
-          AND datetime(created_at) >= datetime(?, '-2 minutes')
-        ORDER BY created_at DESC
+        SELECT po.id, po.bank_reference_number, po.raw_payload
+        FROM payment_observations po
+        WHERE po.amount_paise = ?
+          AND po.attributed_payment_id IS NULL
+          AND po.attribution_status IN ('UNATTRIBUTED', 'UNRESOLVED', 'AMBIGUOUS')
+          AND datetime(po.created_at) >= datetime(?, '-5 minutes')
+          AND NOT EXISTS (
+            SELECT 1 FROM merchant_registrations mr
+            WHERE mr.status = 'APPROVED'
+              AND mr.utr IS NOT NULL
+              AND UPPER(TRIM(mr.utr)) = UPPER(TRIM(COALESCE(po.bank_reference_number, '')))
+          )
+        ORDER BY po.created_at DESC
         LIMIT 5
       `).all(expectedPaise, reg.created_at);
 
-      if (candidates.length === 1) {
-        // Check if only one active registration is awaiting this amount right now
-        const activeWaiting = rawDb.prepare(`
-          SELECT count(*) as cnt FROM merchant_registrations
-          WHERE status = 'AWAITING_PAYMENT'
-            AND ROUND(amount_inr * 100) = ?
-            AND datetime(created_at) >= datetime('now', '-30 minutes')
-        `).get(expectedPaise);
-        if (Number(activeWaiting?.cnt || 0) === 1) {
-          obs = candidates[0];
-        }
-      } else if (candidates.length > 1) {
+      if (candidates.length >= 1) {
         const note = `ARP-${reg.id.slice(0, 8).toUpperCase()}`;
-        obs = candidates.find((c) => String(c.raw_payload || '').toUpperCase().includes(note)) || null;
+        const noteMatch = candidates.find((c) => String(c.raw_payload || '').toUpperCase().includes(note));
+        if (noteMatch) {
+          obs = noteMatch;
+        } else {
+          // Match if this is the latest active AWAITING_PAYMENT registration for this amount
+          const latestWaiting = rawDb.prepare(`
+            SELECT id FROM merchant_registrations
+            WHERE status = 'AWAITING_PAYMENT'
+              AND ROUND(amount_inr * 100) = ?
+              AND datetime(created_at) >= datetime('now', '-60 minutes')
+            ORDER BY created_at DESC, rowid DESC
+            LIMIT 1
+          `).get(expectedPaise);
+          if (!latestWaiting || latestWaiting.id === reg.id) {
+            obs = candidates[0];
+          }
+        }
       }
 
       if (obs && obs.bank_reference_number && !reg.utr) {
@@ -498,6 +526,15 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         SET utr = ?, status = 'PAYMENT_SUBMITTED', updated_at = datetime('now')
         WHERE id = ?
       `).run(utr, regId);
+
+      if (gmailPoller) {
+        try {
+          if (gmailPoller.lifecycleState !== 'ACTIVE' || !gmailPoller.isRunning) {
+            await gmailPoller.startBootLifecycle();
+          }
+          await gmailPoller.pollCycle();
+        } catch {}
+      }
 
       const updatedReg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);
       const autoCreated = tryAutoVerifyRegistration(updatedReg);
