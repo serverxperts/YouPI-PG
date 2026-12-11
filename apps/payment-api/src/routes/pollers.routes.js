@@ -351,12 +351,22 @@ export function registerPollerRoutes(server, ctx) {
   const handleAndroidPair = async (req, res) => {
     const body = await HttpServer.parseBody(req);
     const token = body.enrollmentToken || body.token;
-    const merchantId = body.merchantId || '00000000-0000-0000-0000-000000000001';
+    let merchantId = body.merchantId || '00000000-0000-0000-0000-000000000001';
     const deviceName = body.deviceName || 'Android SMS Gateway';
     const deviceModel = body.deviceModel || 'Android Device';
 
-    // Verify enrollment token against system secret or merchant token
-    if (!token || !safeEqual(String(token), enrollmentSecret)) {
+    // Verify enrollment token against system secret or active merchant API key
+    let authorized = Boolean(token && safeEqual(String(token), enrollmentSecret));
+    if (!authorized && token) {
+      try {
+        const mAcc = ctx.db.queryOne("SELECT merchant_id FROM merchant_accounts WHERE api_key = ? AND status = 'ACTIVE' LIMIT 1", [String(token).trim()]);
+        if (mAcc?.merchant_id) {
+          merchantId = mAcc.merchant_id;
+          authorized = true;
+        }
+      } catch {}
+    }
+    if (!authorized) {
       HttpServer.json(res, 401, { error: 'Invalid or expired device pairing enrollment token.' });
       return;
     }

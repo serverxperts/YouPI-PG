@@ -814,7 +814,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       const deviceName = String(body.deviceName || 'Merchant Android').trim().slice(0, 80);
       const deviceModel = String(body.deviceModel || 'Android').trim().slice(0, 80);
       rawDb.prepare(`
-        INSERT INTO android_devices (id, merchant_id, device_name, device_model, signing_key, is_active, created_at)
+        INSERT INTO android_devices (id, merchant_id, device_name, device_model, signing_key_hash, is_active, created_at)
         VALUES (?, ?, ?, ?, ?, 1, datetime('now'))
       `).run(deviceId, acc.merchant_id, deviceName, deviceModel, signingKey);
 
