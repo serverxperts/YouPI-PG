@@ -53,31 +53,7 @@ const paymentRawServer = paymentApp.rawServer;
 const checkoutRawServer = new CheckoutServer().createServer();
 const adminRawServer = new AdminServer({ db }).createServer();
 
-const landingHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${BRAND_NAME} — Self-Hosted UPI Payment Gateway</title>
-  <style>
-    body { font-family: system-ui, -apple-system, sans-serif; background: #0b1120; color: #f8fafc; margin: 0; display: grid; place-items: center; min-height: 100vh; }
-    .card { background: #111827; border: 1px solid #1f2937; border-radius: 16px; padding: 36px 40px; max-width: 460px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.4); }
-    h1 { margin: 0 0 10px; font-size: 1.8rem; color: #38bdf8; }
-    p { margin: 0 0 24px; color: #94a3b8; line-height: 1.5; }
-    .btn { display: inline-block; background: #0284c7; color: #fff; text-decoration: none; padding: 12px 24px; border-radius: 10px; font-weight: 600; }
-    .btn:hover { background: #0369a1; }
-    .badge { display: inline-block; font-size: 0.75rem; background: #064e3b; color: #34d399; padding: 4px 10px; border-radius: 999px; margin-bottom: 14px; }
-  </style>
-</head>
-<body>
-  <div class="card">
-    <div class="badge">● Gateway Online</div>
-    <h1>${BRAND_NAME}</h1>
-    <p>Self-Hosted UPI Payment Gateway &amp; Merchant Hub for <strong>upi.aradhyaerp.in</strong>.</p>
-    <a class="btn" href="/admin">Open Merchant Admin Hub</a>
-  </div>
-</body>
-</html>`;
+const landingHtml = fs.readFileSync(path.join(__dirname, 'landing.html'), 'utf8');
 
 // IMPORTANT: LiteSpeed lsnode.js intercepts the single .listen() call in the process.
 const gateway = http.createServer((req, res) => {
