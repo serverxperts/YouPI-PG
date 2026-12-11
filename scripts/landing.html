@@ -89,6 +89,14 @@
     .mobile-drawer.open { display: grid; gap: 12px; }
     .mobile-drawer a { font-weight: 600; color: var(--body); padding: 6px 0; }
     .dev-steps-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 20px; font-size: 0.86rem; color: var(--body); }
+    .guide-grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; margin-top: 32px; }
+    .guide-card { background: #ffffff; border: 1px solid var(--border); border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 8px; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
+    .guide-card:hover { border-color: #fed7aa; box-shadow: 0 10px 26px rgba(17, 24, 39, 0.05); }
+    .guide-step-num { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--peach); color: var(--orange); font-weight: 800; font-size: 0.86rem; border: 1px solid var(--peach-2); }
+    .guide-card h3 { margin: 4px 0 2px; font-size: 1.02rem; color: var(--ink); }
+    .guide-card p { margin: 0; font-size: 0.86rem; color: var(--body); line-height: 1.55; }
+    @media (max-width: 960px) { .guide-grid-4 { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 600px) { .guide-grid-4 { grid-template-columns: 1fr; } }
 
     /* Buttons */
     .btn {
@@ -466,6 +474,7 @@
         <span>Aradhya Pay</span>
       </a>
       <nav class="nav-menu">
+        <a href="#how-it-works">How It Works</a>
         <a href="#features">Features</a>
         <a href="#dashboard">Dashboard</a>
         <a href="#developers">API Docs</a>
@@ -480,6 +489,7 @@
       </div>
     </div>
     <div id="mobileDrawer" class="mobile-drawer">
+      <a href="#how-it-works" onclick="this.parentElement.classList.remove('open')">How It Works</a>
       <a href="#features" onclick="this.parentElement.classList.remove('open')">Features</a>
       <a href="#dashboard" onclick="this.parentElement.classList.remove('open')">Dashboard</a>
       <a href="#developers" onclick="this.parentElement.classList.remove('open')">API Docs</a>
@@ -745,6 +755,40 @@
               <h4>Webhook Notifications</h4>
               <p>Instant signed POST callbacks to your ERP or e-commerce store.</p>
             </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- How Aradhya Pay Works (Signup, Login, Recovery, Payments, Observers) -->
+    <section id="how-it-works" class="section">
+      <div class="container">
+        <div class="sec-center">
+          <span class="eyebrow">How It Works</span>
+          <h2>Everything From Merchant Signup to Instant Payout</h2>
+          <p>A complete, self-serve UPI payment gateway built for Indian businesses — zero middlemen, zero MDR, and automated bank verification.</p>
+        </div>
+
+        <div class="guide-grid-4">
+          <div class="guide-card">
+            <span class="guide-step-num">1</span>
+            <h3>Create Merchant ID</h3>
+            <p>Visit <a href="/register" style="color:var(--orange);font-weight:600;">/register</a>, enter your real business email, verify your active WhatsApp number with a 6-digit code, add your receiving UPI ID, and pay the one-time activation fee. Your ID activates automatically.</p>
+          </div>
+          <div class="guide-card">
+            <span class="guide-step-num">2</span>
+            <h3>Login &amp; Account Recovery</h3>
+            <p>Sign in anytime at <a href="/merchant" style="color:var(--orange);font-weight:600;">/merchant</a> with your email &amp; password. Forgot your login email or password? Click <strong>Forgot Login Email or Password</strong> and verify via WhatsApp OTP to recover your email and reset your password instantly.</p>
+          </div>
+          <div class="guide-card">
+            <span class="guide-step-num">3</span>
+            <h3>Connect SMS &amp; Gmail Observers</h3>
+            <p>Inside your Merchant Dashboard, pair your Android phone (SMS Observer) or connect your Gmail (Google OAuth). Whenever a customer pays to your UPI ID, bank credit alerts automatically verify the order in seconds.</p>
+          </div>
+          <div class="guide-card">
+            <span class="guide-step-num">4</span>
+            <h3>Accept Payments &amp; API</h3>
+            <p>Generate payment links from the dashboard or integrate our REST API (<code>POST /api/v1/payments</code>). Customers pay via GPay, PhonePe, Paytm, or BHIM; 100% settles to your bank and your Webhook receives a signed callback.</p>
           </div>
         </div>
       </div>
