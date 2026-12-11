@@ -4,79 +4,185 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>{{BRAND_NAME}} — Platform Charges &amp; Merchants</title>
+  <link rel="icon" type="image/png" href="/assets/aradhya-pay-icon.png" />
   <style>
-    :root { --bg:#070b14; --card:#111827; --border:rgba(148,163,184,0.16); --text:#f8fafc; --muted:#94a3b8; --accent:#0ea5e9; --green:#34d399; }
-    * { box-sizing:border-box; }
-    body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--text); }
-    a { color:var(--accent); text-decoration:none; }
-    .topbar { display:flex; justify-content:space-between; align-items:center; padding:14px 24px; border-bottom:1px solid var(--border); background:#0b1120; }
-    .container { max-width:1100px; margin:0 auto; padding:26px 20px; }
-    .card { background:var(--card); border:1px solid var(--border); border-radius:14px; padding:20px; margin-bottom:20px; }
-    label { display:block; font-size:0.84rem; color:var(--muted); margin:10px 0 4px; }
-    input, select { padding:9px 11px; border-radius:8px; border:1px solid var(--border); background:#0b1120; color:#fff; font-size:0.92rem; }
-    .btn { padding:9px 16px; border-radius:8px; border:none; background:linear-gradient(135deg,#0ea5e9,#6366f1); color:#fff; font-weight:700; cursor:pointer; }
-    table { width:100%; border-collapse:collapse; font-size:0.86rem; }
-    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
-    th { color:var(--muted); }
-    .row-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
-    @media (max-width:750px) { .row-grid { grid-template-columns:1fr; } }
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --ink: #0f172a;
+      --body: #475569;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --brand: #0369a1;
+      --brand-hover: #075985;
+      --success: #059669;
+      --danger: #dc2626;
+      --warn: #b45309;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--brand); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+      height: 68px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+    }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); font-size: 1.05rem; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 32px 24px 56px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 22px;
+    }
+    .auth-card {
+      max-width: 440px;
+      margin: 40px auto;
+      box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.08);
+    }
+    h1 { margin: 0 0 6px; font-size: 1.5rem; letter-spacing: -0.02em; }
+    h2 { margin: 0 0 16px; font-size: 1.08rem; }
+    label { display: block; font-size: 0.84rem; font-weight: 600; color: var(--ink); margin-bottom: 6px; }
+    input, select {
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--ink);
+      font-size: 0.92rem;
+    }
+    input:focus, select:focus { outline: none; border-color: var(--brand); }
+    .btn {
+      padding: 10px 18px;
+      border-radius: 8px;
+      border: 1px solid var(--brand);
+      background: var(--brand);
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    .btn:hover { background: var(--brand-hover); }
+    .btn-sm { padding: 6px 11px; font-size: 0.8rem; }
+    .btn-danger { background: var(--danger); border-color: var(--danger); }
+    .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
+    .stat-label { font-size: 0.82rem; color: var(--muted); }
+    .stat-val { font-size: 1.55rem; font-weight: 800; margin-top: 4px; font-variant-numeric: tabular-nums; }
+    .row-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; background: var(--bg); }
+    @media (max-width: 820px) { .stats-grid, .row-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-  <div class="topbar">
-    <strong>⚡ {{BRAND_NAME}} — Platform Charges &amp; Merchants</strong>
-    <a href="/admin">← Back to Admin Hub</a>
-  </div>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/admin">
+        <img src="/assets/aradhya-pay-icon.png" alt="{{BRAND_NAME}}" width="32" height="32" />
+        <span>{{BRAND_NAME}} · Charges &amp; Merchants</span>
+      </a>
+      <a href="/admin" style="font-weight:600;font-size:0.9rem;">← Back to Admin Hub</a>
+    </div>
+  </header>
 
-  <div class="container">
-    <div id="tokenBox" class="card">
-      <h3 style="margin-top:0;">Admin Authentication</h3>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <input id="adminToken" type="password" placeholder="Enter ADMIN_API_TOKEN" style="flex:1;min-width:240px;" />
-        <button class="btn" onclick="saveTokenAndLoad()">Load Charges &amp; Merchants</button>
+  <main class="container">
+    <div id="tokenBox" class="card auth-card">
+      <h1 style="font-size:1.3rem;">Super Admin Sign In</h1>
+      <p style="margin:0 0 18px;color:var(--muted);font-size:0.9rem;">Enter your Admin API Token to manage platform fees and registered merchants.</p>
+      <div style="display:grid;gap:12px;">
+        <input id="adminToken" type="password" placeholder="Admin API Token" />
+        <button class="btn" onclick="saveTokenAndLoad()">Continue to Charges Console</button>
       </div>
-      <div id="authErr" style="color:#f87171;margin-top:8px;font-size:0.86rem;"></div>
+      <div id="authErr" style="color:var(--danger);margin-top:10px;font-size:0.86rem;"></div>
     </div>
 
     <div id="mainBox" style="display:none;">
+      <div style="margin-bottom:22px;">
+        <h1>Platform Charges &amp; Merchant Control</h1>
+        <p style="margin:0;color:var(--muted);font-size:0.94rem;">Configure default commission rates, override per-merchant fees, or manage merchant accounts.</p>
+      </div>
+
+      <div class="stats-grid">
+        <div class="card" style="margin:0;"><div class="stat-label">Registered Merchants</div><div class="stat-val" id="kTotal">0</div></div>
+        <div class="card" style="margin:0;"><div class="stat-label">Active Merchants</div><div class="stat-val" id="kActive" style="color:var(--success);">0</div></div>
+        <div class="card" style="margin:0;"><div class="stat-label">Total Paid Volume</div><div class="stat-val" id="kGross">₹0.00</div></div>
+        <div class="card" style="margin:0;"><div class="stat-label">Platform Charges Earned</div><div class="stat-val" id="kEarned" style="color:var(--warn);">₹0.00</div></div>
+      </div>
+
       <div class="card">
-        <h3 style="margin-top:0;">Global Platform Charges (Default for All Merchants)</h3>
+        <h2>Global Platform Fee (Default for All Merchants)</h2>
         <form onsubmit="saveGlobalCharges(event)" class="row-grid">
           <div>
-            <label>Platform Fee (%)</label>
+            <label for="gFeePct">Platform Fee (%)</label>
             <input id="gFeePct" type="number" step="0.01" min="0" max="50" style="width:100%;" required />
           </div>
           <div>
-            <label>Flat Fee per Transaction (₹)</label>
+            <label for="gFlatInr">Flat Fee per Transaction (₹)</label>
             <input id="gFlatInr" type="number" step="0.01" min="0" style="width:100%;" required />
           </div>
           <div>
-            <label>New Merchant Auto-Approve</label>
+            <label for="gAutoApprove">New Merchant Auto-Approve</label>
             <select id="gAutoApprove" style="width:100%;">
               <option value="true">Yes (Instant Active)</option>
               <option value="false">No (Manual Approval)</option>
             </select>
           </div>
-          <div style="grid-column:1/-1;">
+          <div style="grid-column:1/-1;display:flex;align-items:center;gap:12px;">
             <button class="btn" type="submit">Save Global Charges</button>
-            <span id="gStatus" style="margin-left:12px;color:var(--green);font-size:0.88rem;"></span>
+            <span id="gStatus" style="color:var(--success);font-size:0.88rem;font-weight:600;"></span>
           </div>
         </form>
       </div>
 
-      <div class="card">
-        <h3 style="margin-top:0;">Registered Merchants &amp; Custom Charges</h3>
-        <div style="overflow-x:auto;">
+      <div class="card" style="padding:0;overflow:hidden;">
+        <div style="padding:18px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+          <h2 style="margin:0;">Registered Merchants</h2>
+          <button class="btn btn-sm" style="background:#fff;color:var(--ink);border-color:var(--border);" onclick="loadAll()">Refresh</button>
+        </div>
+        <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Business / Owner</th><th>UPI ID</th><th>Paid Volume</th><th>Charges Earned</th><th>Custom %</th><th>Custom Flat ₹</th><th>Status</th><th>Action</th></tr>
+              <tr>
+                <th>Business / Owner</th>
+                <th>UPI ID</th>
+                <th>Paid Volume</th>
+                <th>Charges Earned</th>
+                <th>Custom %</th>
+                <th>Custom Flat ₹</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
             </thead>
             <tbody id="mBody"></tbody>
           </table>
         </div>
       </div>
     </div>
-  </div>
+  </main>
 
   <script>
     function getToken() {
@@ -104,9 +210,16 @@
       document.getElementById('gFlatInr').value = d.config.defaultFlatFeeInr;
       document.getElementById('gAutoApprove').value = String(d.config.autoApproveMerchants);
 
+      const totalGross = d.merchants.reduce((s, m) => s + m.grossInr, 0);
+      const totalEarned = d.merchants.reduce((s, m) => s + m.chargesEarnedInr, 0);
+      document.getElementById('kTotal').textContent = d.merchants.length;
+      document.getElementById('kActive').textContent = d.merchants.filter(m => m.status === 'ACTIVE').length;
+      document.getElementById('kGross').textContent = `₹${totalGross.toFixed(2)}`;
+      document.getElementById('kEarned').textContent = `₹${totalEarned.toFixed(2)}`;
+
       const tb = document.getElementById('mBody');
       if (!d.merchants.length) {
-        tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;">No self-registered merchants yet.</td></tr>';
+        tb.innerHTML = '<tr><td colspan="8" style="color:var(--muted);text-align:center;padding:28px;">No self-registered merchants yet.</td></tr>';
         return;
       }
       tb.innerHTML = d.merchants.map(m => `
@@ -114,7 +227,7 @@
           <td><strong>${m.businessName}</strong><br><span style="color:var(--muted);font-size:0.78rem;">${m.ownerName} · ${m.email}</span></td>
           <td>${m.upiId || '-'}</td>
           <td>₹${m.grossInr.toFixed(2)} (${m.paidCount})</td>
-          <td style="color:#fbbf24;">₹${m.chargesEarnedInr.toFixed(2)}</td>
+          <td style="color:var(--warn);font-weight:600;">₹${m.chargesEarnedInr.toFixed(2)}</td>
           <td><input id="pct_${m.merchantId}" type="number" step="0.01" placeholder="${d.config.defaultFeePercent}" value="${m.customFeePercent ?? ''}" style="width:76px;" /></td>
           <td><input id="flt_${m.merchantId}" type="number" step="0.01" placeholder="${d.config.defaultFlatFeeInr}" value="${m.customFlatFeeInr ?? ''}" style="width:76px;" /></td>
           <td>
@@ -124,9 +237,9 @@
               <option value="SUSPENDED" ${m.status === 'SUSPENDED' ? 'selected' : ''}>SUSPENDED</option>
             </select>
           </td>
-          <td>
-            <button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveMerchant('${m.merchantId}')">Save</button>
-            <button class="btn" style="padding:6px 10px;font-size:0.8rem;background:#dc2626;margin-left:4px;" onclick="deleteMerchant('${m.merchantId}', '${m.businessName.replace(/'/g, '')}')">Delete</button>
+          <td style="white-space:nowrap;">
+            <button class="btn btn-sm" onclick="saveMerchant('${m.merchantId}')">Save</button>
+            <button class="btn btn-sm btn-danger" style="margin-left:4px;" onclick="deleteMerchant('${m.merchantId}', '${m.businessName.replace(/'/g, '')}')">Delete</button>
           </td>
         </tr>
       `).join('');
@@ -143,7 +256,7 @@
         })
       });
       if (res.ok) {
-        document.getElementById('gStatus').textContent = '✓ Saved!';
+        document.getElementById('gStatus').textContent = 'Settings saved';
         loadAll();
       }
     }
