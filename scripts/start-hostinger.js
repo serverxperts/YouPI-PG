@@ -2,8 +2,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { runMigrations } from '../packages/db/src/migrate.js';
-import { startControlCenter } from '../apps/control-center/src/index.js';
+import { spawn } from 'node:child_process';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -16,22 +15,11 @@ try {
   }
 } catch {}
 
-// Internal services run on loopback; Hostinger lsnode.js binds to the FIRST .listen() call.
-process.env.YOUPI_MODE = 'localhost';
-process.env.YOUPI_ALLOW_LOCALHOST_MODE = 'true';
-process.env.YOUPI_BIND_HOST = '127.0.0.1';
-process.env.USE_SQLITE_FALLBACK = process.env.USE_SQLITE_FALLBACK || 'true';
-process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(rootDir, 'data', 'youpi_pg.sqlite');
-
 const PAYMENT_API_PORT = Number(process.env.PAYMENT_API_PORT || 6100);
 const CHECKOUT_PORTAL_PORT = Number(process.env.CHECKOUT_PORTAL_PORT || 7000);
 const MERCHANT_ADMIN_PORT = Number(process.env.MERCHANT_ADMIN_PORT || 6001);
 const CONTROL_CENTER_PORT = Number(process.env.CONTROL_CENTER_PORT || 8090);
 const PUBLIC_PORT = Number(process.env.PORT || 3000);
-
-let servicesReady = false;
-let startupError = null;
-let cc = null;
 
 function proxyRequest(req, res, targetPort, targetPath) {
   const headers = { ...req.headers, host: `127.0.0.1:${targetPort}` };
@@ -50,31 +38,19 @@ function proxyRequest(req, res, targetPort, targetPath) {
   );
   proxyReq.on('error', (err) => {
     if (!res.headersSent) {
-      res.writeHead(502, { 'Content-Type': 'application/json' });
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': '3' });
     }
-    res.end(JSON.stringify({ error: 'Upstream service unavailable', detail: err.message }));
+    res.end(JSON.stringify({ status: 'STARTING', error: 'Upstream service starting', detail: err.message }));
   });
   req.pipe(proxyReq, { end: true });
 }
 
+// IMPORTANT: LiteSpeed lsnode.js globally intercepts the FIRST http.Server.listen() call
+// in this process. So ONLY this gateway server may call .listen() in the main process;
+// all internal YouPI-PG services run in a clean child `node scripts/start.js` process.
 const gateway = http.createServer((req, res) => {
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0];
-
-  if (!servicesReady) {
-    if (pathname === '/health') {
-      res.writeHead(startupError ? 500 : 200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({
-        status: startupError ? 'ERROR' : 'STARTING',
-        service: 'youpi-pg-hostinger',
-        ...(startupError ? { error: startupError } : {})
-      }));
-    }
-    res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' });
-    return res.end(startupError
-      ? `YouPI-PG startup error: ${startupError}`
-      : 'YouPI-PG services are starting up, please refresh in a few seconds...');
-  }
 
   if (
     pathname === '/health' ||
@@ -99,30 +75,40 @@ const gateway = http.createServer((req, res) => {
   return proxyRequest(req, res, CHECKOUT_PORTAL_PORT, rawUrl);
 });
 
-// Listen FIRST so LiteSpeed lsnode.js attaches to this gateway server!
 gateway.listen(PUBLIC_PORT, '0.0.0.0', () => {
   console.log(`🟢 Hostinger Gateway listening on port ${PUBLIC_PORT}`);
 });
 
-// Boot internal services immediately (independent of listen callback in case lsnode.js wraps it)
-(async () => {
-  try {
-    console.log('🚀 Starting YOUPI PG V2 internal services...');
-    fs.mkdirSync(path.dirname(process.env.SQLITE_DB_PATH), { recursive: true });
-    runMigrations();
-    cc = await startControlCenter();
-    await cc.processManager.startAll();
-    servicesReady = true;
-    console.log(`[✓] Internal services ready (API:${PAYMENT_API_PORT}, Checkout:${CHECKOUT_PORTAL_PORT}, Admin:${MERCHANT_ADMIN_PORT})`);
-  } catch (err) {
-    startupError = err?.message || String(err);
-    console.error('❌ Failed to start internal services:', err);
-  }
-})();
+// Spawn clean Node child process for YouPI-PG services (unaffected by lsnode.js)
+const dataDir = path.join(rootDir, 'data');
+fs.mkdirSync(dataDir, { recursive: true });
 
-const shutdown = async () => {
+const childEnv = {
+  ...process.env,
+  YOUPI_MODE: 'localhost',
+  YOUPI_ALLOW_LOCALHOST_MODE: 'true',
+  YOUPI_BIND_HOST: '127.0.0.1',
+  USE_SQLITE_FALLBACK: process.env.USE_SQLITE_FALLBACK || 'true',
+  SQLITE_DB_PATH: process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite'),
+};
+delete childEnv.PORT;
+
+console.log('🚀 Spawning clean YouPI-PG supervisor child process...');
+const supervisor = spawn(process.execPath, [path.join(__dirname, 'start.js')], {
+  cwd: rootDir,
+  env: childEnv,
+  stdio: 'inherit',
+});
+
+supervisor.on('exit', (code, signal) => {
+  console.error(`⚠️ YouPI-PG supervisor exited (code=${code}, signal=${signal})`);
+});
+
+const shutdown = () => {
   gateway.close();
-  if (cc) await cc.close();
+  if (supervisor && !supervisor.killed) {
+    supervisor.kill('SIGTERM');
+  }
   process.exit(0);
 };
 process.on('SIGINT', shutdown);
