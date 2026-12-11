@@ -94,73 +94,83 @@ const landingHtml = fs.readFileSync(path.join(__dirname, 'landing.html'), 'utf8'
 
 // IMPORTANT: LiteSpeed lsnode.js intercepts the single .listen() call in the process.
 const gateway = http.createServer(async (req, res) => {
-  const rawUrl = req.url || '/';
-  const pathname = rawUrl.split('?')[0];
+  try {
+    const rawUrl = req.url || '/';
+    const pathname = rawUrl.split('?')[0];
 
-  if (pathname === '/' && req.method === 'GET') {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    return res.end(landingHtml);
-  }
-
-  if (await handleMerchantPortal(req, res, pathname)) {
-    return;
-  }
-
-  // In-process supervisor status for Admin Hub (/api/services & /api/logs/stream)
-  if (pathname === '/api/services' && req.method === 'GET') {
-    const upSec = Math.floor(process.uptime());
-    const origin = process.env.YOUPI_SINGLE_ORIGIN_URL;
-    const services = [
-      { id: 'payment-api', name: 'Payment Core REST API', port: PUBLIC_PORT, publicUrl: `${origin}/health`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
-      { id: 'checkout-portal', name: `${BRAND_NAME} Checkout Portal`, port: PUBLIC_PORT, publicUrl: `${origin}/`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
-      { id: 'merchant-admin', name: `${BRAND_NAME} Merchant Admin`, port: PUBLIC_PORT, publicUrl: `${origin}/admin`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec }
-    ];
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify(services));
-  }
-
-  if (pathname.startsWith('/api/services/') && req.method === 'POST') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
-    return res.end(JSON.stringify({ success: true, message: `Services run in-process on ${BRAND_NAME} Gateway` }));
-  }
-
-  if (pathname === '/api/logs/stream' && req.method === 'GET') {
-    res.writeHead(200, {
-      'Content-Type': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      'Connection': 'keep-alive'
-    });
-    const ts = new Date().toISOString();
-    res.write(`data: ${JSON.stringify({ service: 'gateway', level: 'info', timestamp: ts, message: `${BRAND_NAME} Production Gateway running in-process (PID ${process.pid})` })}\n\n`);
-    const timer = setInterval(() => {
-      if (!res.writableEnded) res.write(': keepalive\n\n');
-    }, 15000);
-    req.on('close', () => clearInterval(timer));
-    return;
-  }
-
-  if (
-    pathname === '/health' ||
-    pathname.startsWith('/api/v1/') ||
-    pathname.startsWith('/v1/') ||
-    pathname.startsWith('/webhooks/') ||
-    pathname === '/youpi.js'
-  ) {
-    return paymentRawServer.emit('request', req, res);
-  }
-
-  if (
-    pathname === '/admin' ||
-    pathname.startsWith('/admin/') ||
-    pathname.startsWith('/api/')
-  ) {
-    if (pathname.startsWith('/admin/')) {
-      req.url = rawUrl.replace(/^\/admin/, '') || '/';
+    if (pathname === '/' && req.method === 'GET') {
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(landingHtml);
     }
-    return adminRawServer.emit('request', req, res);
-  }
 
-  return checkoutRawServer.emit('request', req, res);
+    if (await handleMerchantPortal(req, res, pathname)) {
+      return;
+    }
+
+    // In-process supervisor status for Admin Hub (/api/services & /api/logs/stream)
+    if (pathname === '/api/services' && req.method === 'GET') {
+      const upSec = Math.floor(process.uptime());
+      const origin = process.env.YOUPI_SINGLE_ORIGIN_URL;
+      const services = [
+        { id: 'payment-api', name: 'Payment Core REST API', port: PUBLIC_PORT, publicUrl: `${origin}/health`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+        { id: 'checkout-portal', name: `${BRAND_NAME} Checkout Portal`, port: PUBLIC_PORT, publicUrl: `${origin}/`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec },
+        { id: 'merchant-admin', name: `${BRAND_NAME} Merchant Admin`, port: PUBLIC_PORT, publicUrl: `${origin}/admin`, pid: process.pid, status: 'RUNNING', uptimeSeconds: upSec }
+      ];
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(services));
+    }
+
+    if (pathname.startsWith('/api/services/') && req.method === 'POST') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ success: true, message: `Services run in-process on ${BRAND_NAME} Gateway` }));
+    }
+
+    if (pathname === '/api/logs/stream' && req.method === 'GET') {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream',
+        'Cache-Control': 'no-cache',
+        'Connection': 'keep-alive'
+      });
+      const ts = new Date().toISOString();
+      res.write(`data: ${JSON.stringify({ service: 'gateway', level: 'info', timestamp: ts, message: `${BRAND_NAME} Production Gateway running in-process (PID ${process.pid})` })}\n\n`);
+      const timer = setInterval(() => {
+        if (!res.writableEnded) res.write(': keepalive\n\n');
+      }, 15000);
+      req.on('close', () => clearInterval(timer));
+      return;
+    }
+
+    if (
+      pathname === '/health' ||
+      pathname.startsWith('/api/v1/') ||
+      pathname.startsWith('/v1/') ||
+      pathname.startsWith('/webhooks/') ||
+      pathname === '/youpi.js'
+    ) {
+      return paymentRawServer.emit('request', req, res);
+    }
+
+    if (
+      pathname === '/admin' ||
+      pathname.startsWith('/admin/') ||
+      pathname.startsWith('/api/')
+    ) {
+      if (pathname.startsWith('/admin/')) {
+        req.url = rawUrl.replace(/^\/admin/, '') || '/';
+      }
+      return adminRawServer.emit('request', req, res);
+    }
+
+    return checkoutRawServer.emit('request', req, res);
+  } catch (err) {
+    console.error('[GatewayError]', err);
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'application/json' });
+    }
+    if (!res.writableEnded) {
+      res.end(JSON.stringify({ error: err?.message || 'Internal Server Error' }));
+    }
+  }
 });
 
 gateway.listen(PUBLIC_PORT, '0.0.0.0', () => {
