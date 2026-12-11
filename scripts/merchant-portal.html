@@ -226,12 +226,15 @@
         <div style="margin-bottom:14px;">
           <a id="upiAppBtn" href="#" class="btn btn-sm btn-outline">Open in UPI App</a>
         </div>
+        <div style="font-size:0.84rem;color:var(--success);background:var(--success-soft);border:1px solid rgba(52,211,153,0.28);padding:9px 12px;border-radius:8px;margin-bottom:14px;">
+          ● Listening for automatic payment confirmation... Your ID will activate automatically after you pay.
+        </div>
         <form onsubmit="submitUtr(event)" style="text-align:left;">
           <div class="field">
-            <label for="utrInput">Enter 12-Digit UPI UTR / Reference Number</label>
+            <label for="utrInput">Already paid? Enter UTR (Optional fallback)</label>
             <input id="utrInput" required minlength="10" maxlength="22" placeholder="e.g. 434612345678" />
           </div>
-          <button class="btn" style="width:100%;" type="submit">Submit UTR &amp; Verify Payment</button>
+          <button class="btn btn-outline" style="width:100%;" type="submit">Submit UTR Manually</button>
         </form>
       </div>
 
@@ -441,6 +444,7 @@
       document.getElementById('qrBox').innerHTML = d.qrSvg;
       document.getElementById('upiAppBtn').href = d.upiUri;
       document.getElementById('authMsg').className = 'msg';
+      if (!pollTimer) pollTimer = setInterval(checkRegStatus, 4000);
     }
 
     async function submitUtr(e) {
