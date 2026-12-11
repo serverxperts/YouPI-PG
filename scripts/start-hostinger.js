@@ -24,6 +24,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 process.env.DEFAULT_APP_NAME = (process.env.DEFAULT_APP_NAME || '').trim() || 'Aradhya Pay';
 process.env.YOUPI_MODE = 'localhost';
 process.env.YOUPI_ALLOW_LOCALHOST_MODE = 'true';
+process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'true';
 process.env.USE_SQLITE_FALLBACK = process.env.USE_SQLITE_FALLBACK || 'true';
 process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite');
 
