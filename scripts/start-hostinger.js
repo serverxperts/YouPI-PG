@@ -8,6 +8,7 @@ import { CheckoutServer } from '../apps/checkout-portal/src/server.js';
 import { AdminServer } from '../apps/merchant-admin/src/server.js';
 import { GmailObserverServer } from '../apps/gmail-observer/src/server.js';
 import { GmailPoller } from '../apps/gmail-observer/src/gmail-poller.js';
+import { isAdminRequest } from '../apps/payment-api/src/auth-guard.js';
 import { createMerchantPortalHandler, sendViaOpenWa } from './merchant-portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -180,6 +181,10 @@ const gateway = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/logs/stream' && req.method === 'GET') {
+      if (!isAdminRequest(req)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Unauthorized' }));
+      }
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
         'Cache-Control': 'no-cache',
@@ -195,6 +200,10 @@ const gateway = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/v1/admin/observers' && req.method === 'GET') {
+      if (!isAdminRequest(req)) {
+        res.writeHead(401, { 'Content-Type': 'application/json' });
+        return res.end(JSON.stringify({ error: 'Unauthorized' }));
+      }
       if (gmailPoller.lifecycleState !== 'ACTIVE' || !gmailPoller.isRunning) {
         try { await gmailPoller.startBootLifecycle(); } catch {}
       }
