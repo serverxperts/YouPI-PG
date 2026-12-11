@@ -8,13 +8,13 @@
     "packages/*",
     "apps/*"
   ],
-  "main": "scripts/start-hostinger.js",
+  "main": "scripts/hostinger-entry.cjs",
   "scripts": {
     "build": "echo Hostinger build ready",
     "clean": "node scripts/clean.js",
     "db:setup": "node scripts/init-db.cjs",
     "sync:package": "node scripts/sync-package.cjs",
-    "start": "node scripts/start-hostinger.js",
+    "start": "node scripts/hostinger-entry.cjs",
     "start:hostinger": "node scripts/start-hostinger.js",
     "start:local": "node scripts/start.js",
     "start:prod": "node scripts/start.js",
