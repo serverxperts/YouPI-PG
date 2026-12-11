@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isValidVpa, validateOutboundWebhookUrl } from '../packages/common/src/index.js';
 import { hashApiKey } from '../packages/db/src/repositories/merchant.repository.js';
+import { generateQrSvg } from '../packages/core/src/qr.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -118,18 +119,45 @@ export function initMerchantPortalSchema(db) {
       fee_percent REAL,
       flat_fee_paise INTEGER,
       upi_id TEXT,
+      registration_fee_paid_inr REAL DEFAULT 0,
+      registration_utr TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS merchant_registrations (
+      id TEXT PRIMARY KEY,
+      owner_name TEXT NOT NULL,
+      business_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      mobile TEXT NOT NULL,
+      upi_id TEXT,
+      password_hash TEXT NOT NULL,
+      amount_inr REAL NOT NULL,
+      platform_upi_id TEXT NOT NULL,
+      utr TEXT UNIQUE,
+      status TEXT NOT NULL DEFAULT 'AWAITING_PAYMENT',
+      merchant_id TEXT,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
       updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
   `);
 
+  try { rawDb.exec('ALTER TABLE merchant_accounts ADD COLUMN registration_fee_paid_inr REAL DEFAULT 0;'); } catch {}
+  try { rawDb.exec('ALTER TABLE merchant_accounts ADD COLUMN registration_utr TEXT;'); } catch {}
+
   const defaults = [
-    ['default_fee_percent', '1.5'],
+    ['registration_fee_inr', '2999'],
+    ['platform_upi_id', '6201567570@cnrb'],
+    ['default_fee_percent', '0'],
     ['default_flat_fee_paise', '0'],
-    ['auto_approve_merchants', 'true']
+    ['auto_approve_merchants', 'false']
   ];
   const stmt = rawDb.prepare('INSERT OR IGNORE INTO platform_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of defaults) stmt.run(k, v);
+
+  // Enforce zero per-transaction fee unless explicitly customized
+  rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('default_fee_percent', '0', datetime('now'))").run();
+  rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('default_flat_fee_paise', '0', datetime('now'))").run();
 }
 
 export function getPlatformChargeConfig(db) {
@@ -137,10 +165,12 @@ export function getPlatformChargeConfig(db) {
   const rows = rawDb.prepare('SELECT key, value FROM platform_settings').all();
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
-    defaultFeePercent: Number(map.default_fee_percent ?? 1.5),
+    registrationFeeInr: Number(map.registration_fee_inr ?? 2999),
+    platformUpiId: map.platform_upi_id || '6201567570@cnrb',
+    defaultFeePercent: Number(map.default_fee_percent ?? 0),
     defaultFlatFeePaise: Number(map.default_flat_fee_paise ?? 0),
     defaultFlatFeeInr: Number(map.default_flat_fee_paise ?? 0) / 100,
-    autoApproveMerchants: map.auto_approve_merchants !== 'false'
+    autoApproveMerchants: map.auto_approve_merchants === 'true'
   };
 }
 
@@ -169,8 +199,72 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
     return rawDb.prepare('SELECT * FROM merchant_accounts WHERE id = ?').get(session.accountId) || null;
   }
 
+  function provisionMerchantFromRegistration(reg) {
+    const accountId = crypto.randomUUID();
+    const merchantId = crypto.randomUUID();
+    const apiKey = `ap_live_${crypto.randomBytes(20).toString('hex')}`;
+    const apiKeyHash = hashApiKey(apiKey);
+    const webhookSecret = crypto.randomBytes(32).toString('hex');
+    const slugBase = reg.business_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'merchant';
+    const slug = `${slugBase}-${crypto.randomBytes(3).toString('hex')}`;
+    const branding = JSON.stringify({
+      appName: reg.business_name,
+      primaryColor: '#0ea5e9',
+      envMode: 'production',
+      customDomain: singleOrigin
+    });
+
+    rawDb.exec('BEGIN');
+    try {
+      rawDb.prepare(`
+        INSERT INTO merchants (id, business_name, slug, contact_email, contact_phone, webhook_url, webhook_secret, api_key_hash, branding)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `).run(merchantId, reg.business_name, slug, reg.email, reg.mobile, null, webhookSecret, apiKeyHash, branding);
+
+      if (reg.upi_id) {
+        rawDb.prepare(`
+          INSERT INTO payment_receiving_accounts (id, merchant_id, upi_id, payee_name, is_merchant_enabled, is_active, is_slot_busy)
+          VALUES (?, ?, ?, ?, 1, 1, 0)
+        `).run(crypto.randomUUID(), merchantId, reg.upi_id, reg.business_name);
+      }
+
+      rawDb.prepare(`
+        INSERT INTO merchant_accounts (
+          id, merchant_id, owner_name, business_name, email, mobile, password_hash,
+          api_key, status, upi_id, registration_fee_paid_inr, registration_utr
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?, ?)
+      `).run(
+        accountId,
+        merchantId,
+        reg.owner_name,
+        reg.business_name,
+        reg.email,
+        reg.mobile,
+        reg.password_hash,
+        apiKey,
+        reg.upi_id || null,
+        reg.amount_inr,
+        reg.utr || null
+      );
+
+      rawDb.prepare(`
+        UPDATE merchant_registrations
+        SET status = 'APPROVED', merchant_id = ?, updated_at = datetime('now')
+        WHERE id = ?
+      `).run(merchantId, reg.id);
+
+      rawDb.exec('COMMIT');
+    } catch (err) {
+      try { rawDb.exec('ROLLBACK'); } catch {}
+      throw err;
+    }
+
+    return { accountId, merchantId, apiKey };
+  }
+
   return async function handleMerchantPortal(req, res, pathname) {
-    // 1. HTML Pages: /register, /merchant, /merchant/login, /merchant/register
+    // 1. HTML Pages
     if (
       req.method === 'GET' &&
       (pathname === '/register' ||
@@ -183,7 +277,6 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       return true;
     }
 
-    // Admin Charges & Merchants visual manager page
     if (req.method === 'GET' && pathname === '/admin/charges') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(chargesAdminHtml.replaceAll('{{BRAND_NAME}}', brandName));
@@ -192,17 +285,18 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
 
     // 2. Public Pricing/Charges info
     if (req.method === 'GET' && pathname === '/api/public/charges') {
-      const cfg = getPlatformChargeConfig(db);
+      const cfg = getPlatformChargeConfig(rawDb);
       json(res, 200, {
+        registrationFeeInr: cfg.registrationFeeInr,
+        platformUpiId: cfg.platformUpiId,
         feePercent: cfg.defaultFeePercent,
-        flatFeeInr: cfg.defaultFlatFeeInr,
-        autoApproveMerchants: cfg.autoApproveMerchants
+        flatFeeInr: cfg.defaultFlatFeeInr
       });
       return true;
     }
 
-    // 3. Merchant Self-Registration
-    if (req.method === 'POST' && pathname === '/api/public/merchants/register') {
+    // 3a. Step 1 of Merchant Signup: Initialize ₹2,999 UPI Payment
+    if (req.method === 'POST' && pathname === '/api/public/merchants/register-init') {
       const body = await readJsonBody(req);
       const ownerName = String(body.ownerName || '').trim();
       const businessName = String(body.businessName || '').trim();
@@ -212,7 +306,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       const upiId = String(body.upiId || '').trim();
 
       if (!ownerName || !businessName || !email || !mobile || password.length < 6) {
-        json(res, 400, { error: 'Please fill all fields (password min 6 chars).' });
+        json(res, 400, { error: 'Please fill all required fields (password min 6 chars).' });
         return true;
       }
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -220,63 +314,107 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         return true;
       }
       if (upiId && !isValidVpa(upiId)) {
-        json(res, 400, { error: 'Invalid UPI ID format (e.g. name@bank).' });
+        json(res, 400, { error: 'Invalid receiving UPI ID format (e.g. name@bank).' });
         return true;
       }
 
       const existing = rawDb.prepare('SELECT id FROM merchant_accounts WHERE email = ?').get(email);
       if (existing) {
-        json(res, 409, { error: 'Email is already registered. Please login.' });
+        json(res, 409, { error: 'This email is already registered. Please sign in.' });
         return true;
       }
 
-      const cfg = getPlatformChargeConfig(db);
-      const accountId = crypto.randomUUID();
-      const merchantId = crypto.randomUUID();
-      const apiKey = `ap_live_${crypto.randomBytes(20).toString('hex')}`;
-      const apiKeyHash = hashApiKey(apiKey);
-      const webhookSecret = crypto.randomBytes(32).toString('hex');
-      const slugBase = businessName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'merchant';
-      const slug = `${slugBase}-${crypto.randomBytes(3).toString('hex')}`;
-      const status = cfg.autoApproveMerchants ? 'ACTIVE' : 'PENDING';
-      const branding = JSON.stringify({
-        appName: businessName,
-        primaryColor: '#0ea5e9',
-        envMode: 'production',
-        customDomain: singleOrigin
+      const cfg = getPlatformChargeConfig(rawDb);
+      const regId = crypto.randomUUID();
+      const note = `ARP-${regId.slice(0, 8).toUpperCase()}`;
+      const amountStr = Number(cfg.registrationFeeInr).toFixed(2);
+      const upiUri = `upi://pay?pa=${encodeURIComponent(cfg.platformUpiId)}&pn=${encodeURIComponent(brandName)}&am=${amountStr}&cu=INR&tn=${encodeURIComponent(note)}`;
+      const qrSvg = generateQrSvg(upiUri, 220);
+
+      rawDb.prepare(`
+        INSERT INTO merchant_registrations (
+          id, owner_name, business_name, email, mobile, upi_id, password_hash,
+          amount_inr, platform_upi_id, status
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'AWAITING_PAYMENT')
+      `).run(regId, ownerName, businessName, email, mobile, upiId || null, hashPassword(password), cfg.registrationFeeInr, cfg.platformUpiId);
+
+      json(res, 201, {
+        success: true,
+        registrationId: regId,
+        amountInr: cfg.registrationFeeInr,
+        platformUpiId: cfg.platformUpiId,
+        paymentNote: note,
+        upiUri,
+        qrSvg
       });
+      return true;
+    }
 
-      rawDb.exec('BEGIN');
-      try {
-        rawDb.prepare(`
-          INSERT INTO merchants (id, business_name, slug, contact_email, contact_phone, webhook_url, webhook_secret, api_key_hash, branding)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(merchantId, businessName, slug, email, mobile, null, webhookSecret, apiKeyHash, branding);
+    // 3b. Step 2 of Merchant Signup: Submit UTR after paying ₹2,999
+    if (req.method === 'POST' && pathname === '/api/public/merchants/register-submit-utr') {
+      const body = await readJsonBody(req);
+      const regId = String(body.registrationId || '').trim();
+      const utr = String(body.utr || '').trim().toUpperCase();
 
-        if (upiId) {
-          rawDb.prepare(`
-            INSERT INTO payment_receiving_accounts (id, merchant_id, upi_id, payee_name, is_merchant_enabled, is_active, is_slot_busy)
-            VALUES (?, ?, ?, ?, 1, 1, 0)
-          `).run(crypto.randomUUID(), merchantId, upiId, businessName);
-        }
-
-        rawDb.prepare(`
-          INSERT INTO merchant_accounts (id, merchant_id, owner_name, business_name, email, mobile, password_hash, api_key, status, upi_id)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).run(accountId, merchantId, ownerName, businessName, email, mobile, hashPassword(password), apiKey, status, upiId || null);
-        rawDb.exec('COMMIT');
-      } catch (txErr) {
-        try { rawDb.exec('ROLLBACK'); } catch {}
-        throw txErr;
+      if (!regId || !/^[A-Z0-9]{10,22}$/.test(utr)) {
+        json(res, 400, { error: 'Please enter a valid 10–22 character UPI UTR / Reference number.' });
+        return true;
       }
 
-      const token = signSession({ accountId, merchantId, exp: Date.now() + 7 * 24 * 3600 * 1000 });
-      json(
-        res,
-        201,
-        { success: true, merchantId, apiKey, status, businessName },
-        { 'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${7 * 24 * 3600}` }
-      );
+      const reg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);
+      if (!reg) {
+        json(res, 404, { error: 'Registration session not found.' });
+        return true;
+      }
+      if (reg.status === 'APPROVED') {
+        json(res, 200, { success: true, status: 'APPROVED' });
+        return true;
+      }
+
+      const dup = rawDb.prepare('SELECT id FROM merchant_registrations WHERE utr = ? AND id != ?').get(utr, regId);
+      if (dup) {
+        json(res, 409, { error: 'This UTR number has already been submitted.' });
+        return true;
+      }
+
+      rawDb.prepare(`
+        UPDATE merchant_registrations
+        SET utr = ?, status = 'PAYMENT_SUBMITTED', updated_at = datetime('now')
+        WHERE id = ?
+      `).run(utr, regId);
+
+      json(res, 200, {
+        success: true,
+        status: 'PAYMENT_SUBMITTED',
+        message: 'UTR submitted! Your Merchant ID will be activated once ₹' + reg.amount_inr + ' payment is verified.'
+      });
+      return true;
+    }
+
+    // 3c. Poll registration status (auto-logs in once Admin approves)
+    if (req.method === 'GET' && pathname === '/api/public/merchants/register-status') {
+      const url = new URL(req.url, singleOrigin);
+      const regId = String(url.searchParams.get('id') || '').trim();
+      const reg = rawDb.prepare('SELECT id, business_name, amount_inr, utr, status, merchant_id FROM merchant_registrations WHERE id = ?').get(regId);
+      if (!reg) {
+        json(res, 404, { error: 'Registration not found' });
+        return true;
+      }
+      if (reg.status === 'APPROVED' && reg.merchant_id) {
+        const acc = rawDb.prepare('SELECT id, merchant_id FROM merchant_accounts WHERE merchant_id = ?').get(reg.merchant_id);
+        if (acc) {
+          const token = signSession({ accountId: acc.id, merchantId: acc.merchant_id, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+          json(
+            res,
+            200,
+            { status: reg.status, businessName: reg.business_name, amountInr: reg.amount_inr, utr: reg.utr },
+            { 'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${7 * 24 * 3600}` }
+          );
+          return true;
+        }
+      }
+      json(res, 200, { status: reg.status, businessName: reg.business_name, amountInr: reg.amount_inr, utr: reg.utr });
       return true;
     }
 
@@ -313,7 +451,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         json(res, 401, { error: 'Unauthorized' });
         return true;
       }
-      const cfg = getPlatformChargeConfig(db);
+      const cfg = getPlatformChargeConfig(rawDb);
       const feePercent = acc.fee_percent !== null && acc.fee_percent !== undefined ? Number(acc.fee_percent) : cfg.defaultFeePercent;
       const flatFeePaise = acc.flat_fee_paise !== null && acc.flat_fee_paise !== undefined ? Number(acc.flat_fee_paise) : cfg.defaultFlatFeePaise;
 
@@ -365,10 +503,10 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         webhookSecret: merchantRow?.webhook_secret || '',
         upiId: upiRow?.upi_id || acc.upi_id || '',
         payeeName: upiRow?.payee_name || acc.business_name,
+        registrationFeePaidInr: Number(acc.registration_fee_paid_inr || 0),
         charges: {
           feePercent,
-          flatFeeInr: flatFeePaise / 100,
-          isCustomRate: acc.fee_percent !== null || acc.flat_fee_paise !== null
+          flatFeeInr: flatFeePaise / 100
         },
         stats: {
           totalCount: txRows.length,
@@ -382,7 +520,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       return true;
     }
 
-    // 7. Authenticated Merchant Settings Update (UPI ID & Webhook)
+    // 7. Authenticated Merchant Settings Update
     if (req.method === 'POST' && pathname === '/api/merchant/settings') {
       const acc = getAuthenticatedMerchant(req);
       if (!acc) {
@@ -427,7 +565,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       return true;
     }
 
-    // 8. Authenticated Merchant Payment Session Creator (proxies internally to paymentRawServer)
+    // 8. Authenticated Merchant Payment Session Creator
     if (req.method === 'POST' && pathname === '/api/merchant/create-payment') {
       const acc = getAuthenticatedMerchant(req);
       if (!acc) {
@@ -445,12 +583,11 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         return true;
       }
 
-      const cfg = getPlatformChargeConfig(db);
+      const cfg = getPlatformChargeConfig(rawDb);
       const feePercent = acc.fee_percent !== null && acc.fee_percent !== undefined ? Number(acc.fee_percent) : cfg.defaultFeePercent;
       const flatFeePaise = acc.flat_fee_paise !== null && acc.flat_fee_paise !== undefined ? Number(acc.flat_fee_paise) : cfg.defaultFlatFeePaise;
       const calc = computeChargePaise(Math.round(amountInr * 100), feePercent, flatFeePaise);
 
-      // Call internal payment-api route via loopback-free internal request
       const payload = JSON.stringify({
         merchantId: acc.merchant_id,
         amount: amountInr,
@@ -507,28 +644,42 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       return true;
     }
 
-    // 9. Super Admin: Get Platform Charges & All Registered Merchants
+    // 9. Super Admin: Get One-Time Fee Config, Pending Registrations & Active Merchants
     if (req.method === 'GET' && pathname === '/api/v1/admin/platform-charges') {
       if (!isAdminAuthorized(req)) {
         json(res, 401, { error: 'Unauthorized' });
         return true;
       }
-      const config = getPlatformChargeConfig(db);
+      const config = getPlatformChargeConfig(rawDb);
+      const pendingRegistrations = rawDb.prepare(`
+        SELECT id, owner_name, business_name, email, mobile, upi_id, amount_inr, platform_upi_id, utr, status, created_at
+        FROM merchant_registrations
+        WHERE status IN ('PAYMENT_SUBMITTED', 'AWAITING_PAYMENT')
+        ORDER BY created_at DESC
+      `).all().map((r) => ({
+        id: r.id,
+        ownerName: r.owner_name,
+        businessName: r.business_name,
+        email: r.email,
+        mobile: r.mobile,
+        upiId: r.upi_id || '',
+        amountInr: r.amount_inr,
+        platformUpiId: r.platform_upi_id,
+        utr: r.utr || '',
+        status: r.status,
+        createdAt: r.created_at
+      }));
+
       const accounts = rawDb.prepare('SELECT * FROM merchant_accounts ORDER BY created_at DESC').all();
+      let totalRegistrationRevenueInr = 0;
       const merchants = accounts.map((a) => {
-        const feePercent = a.fee_percent !== null && a.fee_percent !== undefined ? Number(a.fee_percent) : config.defaultFeePercent;
-        const flatFeePaise = a.flat_fee_paise !== null && a.flat_fee_paise !== undefined ? Number(a.flat_fee_paise) : config.defaultFlatFeePaise;
+        totalRegistrationRevenueInr += Number(a.registration_fee_paid_inr || 0);
         const paidRows = rawDb.prepare(`
           SELECT amount_paise FROM payment_sessions
           WHERE merchant_id = ? AND status IN ('PAID', 'COMPLETED', 'VERIFIED')
         `).all(a.merchant_id);
         let grossPaise = 0;
-        let feePaise = 0;
-        for (const r of paidRows) {
-          const c = computeChargePaise(Number(r.amount_paise || 0), feePercent, flatFeePaise);
-          grossPaise += c.grossPaise;
-          feePaise += c.feePaise;
-        }
+        for (const r of paidRows) grossPaise += Number(r.amount_paise || 0);
         return {
           id: a.id,
           merchantId: a.merchant_id,
@@ -538,27 +689,52 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
           mobile: a.mobile,
           upiId: a.upi_id || '',
           status: a.status,
-          customFeePercent: a.fee_percent,
-          customFlatFeeInr: a.flat_fee_paise !== null && a.flat_fee_paise !== undefined ? Number(a.flat_fee_paise) / 100 : null,
-          effectiveFeePercent: feePercent,
-          effectiveFlatFeeInr: flatFeePaise / 100,
+          registrationFeePaidInr: Number(a.registration_fee_paid_inr || 0),
+          registrationUtr: a.registration_utr || '-',
           paidCount: paidRows.length,
           grossInr: grossPaise / 100,
-          chargesEarnedInr: feePaise / 100,
           createdAt: a.created_at
         };
       });
-      json(res, 200, { config, merchants });
+
+      json(res, 200, { config, pendingRegistrations, merchants, totalRegistrationRevenueInr });
       return true;
     }
 
-    // 10. Super Admin: Update Global Platform Charges or Per-Merchant Charges/Status
+    // 10. Super Admin: Update Fee Config, Approve/Reject Registrations, or Manage/Delete Merchants
     if (req.method === 'POST' && pathname === '/api/v1/admin/platform-charges') {
       if (!isAdminAuthorized(req)) {
         json(res, 401, { error: 'Unauthorized' });
         return true;
       }
       const body = await readJsonBody(req);
+
+      if (body.action === 'approve_registration' && body.registrationId) {
+        const reg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(body.registrationId);
+        if (!reg) {
+          json(res, 404, { error: 'Registration not found' });
+          return true;
+        }
+        if (reg.status === 'APPROVED') {
+          json(res, 200, { success: true, merchantId: reg.merchant_id });
+          return true;
+        }
+        const existingAcc = rawDb.prepare('SELECT id FROM merchant_accounts WHERE email = ?').get(reg.email);
+        if (existingAcc) {
+          json(res, 409, { error: 'Merchant email already exists' });
+          return true;
+        }
+        const created = provisionMerchantFromRegistration(reg);
+        json(res, 200, { success: true, merchantId: created.merchantId });
+        return true;
+      }
+
+      if (body.action === 'reject_registration' && body.registrationId) {
+        rawDb.prepare("UPDATE merchant_registrations SET status = 'REJECTED', updated_at = datetime('now') WHERE id = ?")
+          .run(body.registrationId);
+        json(res, 200, { success: true });
+        return true;
+      }
 
       if (body.merchantId && body.action === 'delete') {
         const acc = rawDb.prepare('SELECT * FROM merchant_accounts WHERE merchant_id = ?').get(body.merchantId);
@@ -570,6 +746,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         try {
           rawDb.prepare('DELETE FROM payment_sessions WHERE merchant_id = ?').run(body.merchantId);
           rawDb.prepare('DELETE FROM payment_receiving_accounts WHERE merchant_id = ?').run(body.merchantId);
+          rawDb.prepare('DELETE FROM merchant_registrations WHERE merchant_id = ?').run(body.merchantId);
           rawDb.prepare('DELETE FROM merchant_accounts WHERE merchant_id = ?').run(body.merchantId);
           rawDb.prepare('DELETE FROM merchants WHERE id = ?').run(body.merchantId);
           rawDb.exec('COMMIT');
@@ -587,38 +764,29 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
           json(res, 404, { error: 'Merchant not found' });
           return true;
         }
-        const feePercent = body.customFeePercent === '' || body.customFeePercent === null || body.customFeePercent === undefined
-          ? null
-          : Math.max(0, Math.min(50, Number(body.customFeePercent)));
-        const flatFeePaise = body.customFlatFeeInr === '' || body.customFlatFeeInr === null || body.customFlatFeeInr === undefined
-          ? null
-          : Math.max(0, Math.round(Number(body.customFlatFeeInr) * 100));
         const status = body.status ? String(body.status).toUpperCase() : acc.status;
-        rawDb.prepare(`
-          UPDATE merchant_accounts
-          SET fee_percent = ?, flat_fee_paise = ?, status = ?, updated_at = datetime('now')
-          WHERE merchant_id = ?
-        `).run(feePercent, flatFeePaise, status, body.merchantId);
+        rawDb.prepare("UPDATE merchant_accounts SET status = ?, updated_at = datetime('now') WHERE merchant_id = ?")
+          .run(status, body.merchantId);
         json(res, 200, { success: true });
         return true;
       }
 
-      if (body.defaultFeePercent !== undefined) {
-        const val = Math.max(0, Math.min(50, Number(body.defaultFeePercent)));
-        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
-          .run('default_fee_percent', String(val));
+      if (body.registrationFeeInr !== undefined) {
+        const fee = Math.max(1, Number(body.registrationFeeInr));
+        rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('registration_fee_inr', ?, datetime('now'))")
+          .run(String(fee));
       }
-      if (body.defaultFlatFeeInr !== undefined) {
-        const paise = Math.max(0, Math.round(Number(body.defaultFlatFeeInr) * 100));
-        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
-          .run('default_flat_fee_paise', String(paise));
-      }
-      if (body.autoApproveMerchants !== undefined) {
-        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
-          .run('auto_approve_merchants', body.autoApproveMerchants ? 'true' : 'false');
+      if (body.platformUpiId !== undefined) {
+        const upi = String(body.platformUpiId || '').trim();
+        if (!isValidVpa(upi)) {
+          json(res, 400, { error: 'Invalid Platform UPI ID' });
+          return true;
+        }
+        rawDb.prepare("INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES ('platform_upi_id', ?, datetime('now'))")
+          .run(upi);
       }
 
-      json(res, 200, { success: true, config: getPlatformChargeConfig(db) });
+      json(res, 200, { success: true, config: getPlatformChargeConfig(rawDb) });
       return true;
     }
 

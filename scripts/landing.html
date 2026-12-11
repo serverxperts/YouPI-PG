@@ -552,10 +552,10 @@
         <div class="pricing-box">
           <div>
             <div class="eyebrow" style="margin-bottom:12px;">Transparent Pricing</div>
-            <h2 style="margin:0 0 8px;font-size:1.75rem;letter-spacing:-0.02em;">Simple per-transaction platform fee</h2>
-            <div class="price-figure" id="livePriceText">1.5% + ₹0.00</div>
+            <h2 style="margin:0 0 8px;font-size:1.75rem;letter-spacing:-0.02em;">One-time Merchant ID activation</h2>
+            <div class="price-figure" id="livePriceText">₹2,999 <span style="font-size:1rem;font-weight:600;color:var(--muted);">one-time</span></div>
             <p style="margin:0 0 22px;color:var(--body);">
-              No setup fees, no annual maintenance charges, and no hidden deductions. You pay only on successful transactions.
+              Pay once to activate your Merchant ID. Zero per-transaction fees, zero monthly charges, and 100% direct bank settlement forever.
             </p>
             <a class="btn btn-primary btn-lg" href="/register">Create Your Merchant ID</a>
           </div>
@@ -638,9 +638,9 @@ curl -X POST https://upi.aradhyaerp.in/api/v1/payments \
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (!d) return;
-        const flat = Number(d.flatFeeInr || 0).toFixed(2);
+        const fee = Number(d.registrationFeeInr || 2999).toLocaleString('en-IN');
         const el = document.getElementById('livePriceText');
-        if (el) el.textContent = `${d.feePercent}% + ₹${flat}`;
+        if (el) el.innerHTML = `₹${fee} <span style="font-size:1rem;font-weight:600;color:var(--muted);">one-time</span>`;
       })
       .catch(() => {});
   </script>
