@@ -217,29 +217,45 @@
           <div class="field">
             <label for="regName">Full Name</label>
             <input id="regName" required placeholder="Rohan Kumar" />
+            <span class="hint">Account holder's full legal name.</span>
           </div>
           <div class="field">
-            <label for="regMobile">Mobile Number</label>
-            <input id="regMobile" required placeholder="9876543210" />
+            <label for="regBiz">Business Name</label>
+            <input id="regBiz" required placeholder="Aradhya Enterprises" />
+            <span class="hint">Shown to customers on checkout &amp; UPI receipts.</span>
+          </div>
+        </div>
+        <div class="field">
+          <label for="regMobile">WhatsApp Mobile Number (10-digit)</label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input id="regMobile" required maxlength="13" placeholder="9876543210" oninput="onRegMobileChange()" style="flex:1;" />
+            <button class="btn btn-sm btn-outline" type="button" id="btnSendWaOtp" onclick="sendRegWaOtp()" style="white-space:nowrap;">Verify WhatsApp</button>
+          </div>
+          <span class="hint" id="waMobHint">Must have active WhatsApp — we send a verification code &amp; password recovery OTPs here.</span>
+          <div id="regWaOtpBox" style="display:none;margin-top:8px;padding:10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="regWaOtp" maxlength="6" placeholder="Enter 6-digit WhatsApp OTP" style="flex:1;" />
+              <button class="btn btn-sm" type="button" id="btnVerifyWaOtp" onclick="verifyRegWaOtp()">Confirm OTP</button>
+            </div>
+            <span class="hint" id="waOtpStatus">Check your WhatsApp for the 6-digit verification code.</span>
           </div>
         </div>
         <div class="form-row">
           <div class="field">
-            <label for="regBiz">Business Name</label>
-            <input id="regBiz" required placeholder="Aradhya Enterprises" />
-          </div>
-          <div class="field">
             <label for="regUpi">Your Receiving UPI ID</label>
             <input id="regUpi" required placeholder="business@okaxis" />
+            <span class="hint">100% customer payments settle directly to this UPI ID.</span>
           </div>
-        </div>
-        <div class="field">
-          <label for="regEmail">Business Email</label>
-          <input id="regEmail" type="email" required placeholder="billing@company.com" />
+          <div class="field">
+            <label for="regEmail">Real Business Email</label>
+            <input id="regEmail" type="email" required placeholder="billing@company.com" />
+            <span class="hint">Use a real Gmail/company email (temp/fake emails are blocked).</span>
+          </div>
         </div>
         <div class="field">
           <label for="regPass">Password (min 6 characters)</label>
           <input id="regPass" type="password" minlength="6" required placeholder="Create a strong password" />
+          <span class="hint">Used with your Business Email to sign in to your Merchant Dashboard.</span>
         </div>
         <button class="btn" style="width:100%;margin-top:4px;" type="submit" id="btnRegInit">Proceed to Pay &amp; Activate ID</button>
       </form>
@@ -551,8 +567,78 @@
       } catch {}
     }
 
+    let verifiedWaToken = '';
+    let verifiedWaMobile = '';
+
+    function onRegMobileChange() {
+      const m = document.getElementById('regMobile').value.replace(/[^0-9]/g, '').slice(-10);
+      if (verifiedWaMobile && m !== verifiedWaMobile) {
+        verifiedWaToken = '';
+        verifiedWaMobile = '';
+        const btn = document.getElementById('btnSendWaOtp');
+        btn.textContent = 'Verify WhatsApp';
+        btn.style.borderColor = '';
+        btn.style.color = '';
+      }
+    }
+
+    async function sendRegWaOtp() {
+      const mobile = document.getElementById('regMobile').value.trim();
+      const btn = document.getElementById('btnSendWaOtp');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/public/merchants/register-send-wa-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mobile })
+        });
+        const d = await res.json();
+        if (!res.ok) return showMsg('authMsg', d.error || 'Could not send WhatsApp OTP', true);
+        document.getElementById('authMsg').className = 'msg';
+        document.getElementById('regWaOtpBox').style.display = 'block';
+        document.getElementById('waOtpStatus').textContent = d.message || 'OTP sent on WhatsApp!';
+        document.getElementById('waOtpStatus').style.color = 'var(--success)';
+        btn.textContent = 'Resend OTP';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function verifyRegWaOtp() {
+      const mobile = document.getElementById('regMobile').value.trim();
+      const otp = document.getElementById('regWaOtp').value.trim();
+      const btn = document.getElementById('btnVerifyWaOtp');
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/public/merchants/register-verify-wa-otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mobile, otp })
+        });
+        const d = await res.json();
+        if (!res.ok) {
+          document.getElementById('waOtpStatus').textContent = d.error || 'Invalid OTP';
+          document.getElementById('waOtpStatus').style.color = 'var(--danger)';
+          return;
+        }
+        verifiedWaToken = d.waVerifiedToken;
+        verifiedWaMobile = mobile.replace(/[^0-9]/g, '').slice(-10);
+        document.getElementById('regWaOtpBox').style.display = 'none';
+        const sendBtn = document.getElementById('btnSendWaOtp');
+        sendBtn.textContent = '✓ Verified';
+        sendBtn.style.borderColor = 'var(--success)';
+        sendBtn.style.color = 'var(--success)';
+        showMsg('authMsg', 'WhatsApp number verified! Now click Proceed to Pay & Activate ID.', false);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function submitRegisterInit(e) {
       e.preventDefault();
+      if (!verifiedWaToken) {
+        return showMsg('authMsg', 'Please click "Verify WhatsApp" and confirm the 6-digit OTP first.', true);
+      }
       const res = await fetch('/api/public/merchants/register-init', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -562,7 +648,8 @@
           email: document.getElementById('regEmail').value,
           mobile: document.getElementById('regMobile').value,
           upiId: document.getElementById('regUpi').value,
-          password: document.getElementById('regPass').value
+          password: document.getElementById('regPass').value,
+          waVerifiedToken: verifiedWaToken
         })
       });
       const d = await res.json();

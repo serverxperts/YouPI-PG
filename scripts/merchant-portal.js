@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import dns from 'node:dns';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -157,6 +158,13 @@ export function initMerchantPortalSchema(db) {
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+    CREATE TABLE IF NOT EXISTS merchant_reg_otps (
+      mobile TEXT PRIMARY KEY,
+      otp_hash TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   try { rawDb.exec('ALTER TABLE merchant_accounts ADD COLUMN registration_fee_paid_inr REAL DEFAULT 0;'); } catch {}
@@ -240,6 +248,43 @@ export async function sendViaOpenWa(db, to, text) {
     return { success: false, delivered: false, error: body.message || body.error || `OpenWA HTTP ${sendRes.status}` };
   }
   return { success: true, delivered: true, provider: 'openwa', sessionId: targetSessionId, data: body };
+}
+
+const DISPOSABLE_EMAIL_DOMAINS = new Set([
+  'tempmail.com', 'temp-mail.org', 'temp-mail.io', '10minutemail.com', '10minutemail.net',
+  'guerrillamail.com', 'guerrillamailblock.com', 'sharklasers.com', 'grr.la',
+  'mailinator.com', 'yopmail.com', 'yopmail.fr', 'yopmail.net', 'trashmail.com',
+  'throwawaymail.com', 'fakeinbox.com', 'getnada.com', 'mohmal.com', 'maildrop.cc',
+  'dispostable.com', 'minutemail.com', 'spam4.me', 'burnermail.io', 'emailondeck.com',
+  'tempail.com', 'mailnesia.com', 'mintemail.com', 'tempr.email', 'discard.email',
+  'mytemp.email', 'example.com', 'test.com', 'invalid.com', 'fake.com'
+]);
+
+async function validateRealEmail(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(clean)) {
+    return { valid: false, error: 'Please enter a valid email address.' };
+  }
+  const domain = clean.split('@')[1];
+  for (const bad of DISPOSABLE_EMAIL_DOMAINS) {
+    if (domain === bad || domain.endsWith('.' + bad)) {
+      return { valid: false, error: 'Temporary or disposable email addresses are not allowed. Please use a real email address.' };
+    }
+  }
+  try {
+    const mx = await Promise.race([
+      dns.promises.resolveMx(domain),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DNS_TIMEOUT')), 3000))
+    ]);
+    if (!Array.isArray(mx) || mx.length === 0) {
+      return { valid: false, error: 'This email domain cannot receive emails. Please use a real email address.' };
+    }
+  } catch (err) {
+    if (err?.code === 'ENOTFOUND' || err?.code === 'ENODATA' || err?.code === 'ENOTIMP') {
+      return { valid: false, error: 'Fake or non-existent email domain. Please enter a real email address.' };
+    }
+  }
+  return { valid: true };
 }
 
 export function computeChargePaise(amountPaise, feePercent, flatFeePaise) {
@@ -455,6 +500,78 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       return true;
     }
 
+    // 3.0 Send & Verify WhatsApp OTP before Registration Payment
+    if (req.method === 'POST' && pathname === '/api/public/merchants/register-send-wa-otp') {
+      const body = await readJsonBody(req);
+      const mobile10 = String(body.mobile || '').replace(/[^0-9]/g, '').slice(-10);
+      if (!/^[6-9]\d{9}$/.test(mobile10)) {
+        json(res, 400, { error: 'Please enter a valid 10-digit Indian WhatsApp mobile number.' });
+        return true;
+      }
+
+      const existing = rawDb.prepare('SELECT created_at FROM merchant_reg_otps WHERE mobile = ?').get(mobile10);
+      if (existing?.created_at) {
+        const elapsedMs = Date.now() - new Date(existing.created_at + 'Z').getTime();
+        if (Number.isFinite(elapsedMs) && elapsedMs < 35000) {
+          const waitSec = Math.ceil((35000 - elapsedMs) / 1000);
+          json(res, 429, { error: `Please wait ${waitSec}s before resending WhatsApp OTP.` });
+          return true;
+        }
+      }
+
+      const otpCode = String(crypto.randomInt(100000, 1000000));
+      const otpHash = crypto.createHash('sha256').update(otpCode).digest('hex');
+      rawDb.prepare(`
+        INSERT OR REPLACE INTO merchant_reg_otps (mobile, otp_hash, attempts, expires_at, created_at)
+        VALUES (?, ?, 0, datetime('now', '+10 minutes'), datetime('now'))
+      `).run(mobile10, otpHash);
+
+      const waRes = await sendViaOpenWa(
+        rawDb,
+        mobile10,
+        `*${brandName} — Merchant Signup Verification*\n\nYour WhatsApp verification code is: *${otpCode}*\n\nValid for 10 minutes. Enter this code to continue your Merchant ID registration.`
+      );
+      if (!waRes?.success) {
+        json(res, 400, { error: 'Could not deliver OTP on WhatsApp. Please ensure this number is active on WhatsApp.' });
+        return true;
+      }
+
+      json(res, 200, { success: true, message: `6-digit verification code sent to +91 ${mobile10} on WhatsApp.` });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/public/merchants/register-verify-wa-otp') {
+      const body = await readJsonBody(req);
+      const mobile10 = String(body.mobile || '').replace(/[^0-9]/g, '').slice(-10);
+      const otp = String(body.otp || '').trim();
+      if (!/^[6-9]\d{9}$/.test(mobile10) || !/^\d{6}$/.test(otp)) {
+        json(res, 400, { error: 'Valid 10-digit WhatsApp number and 6-digit OTP are required.' });
+        return true;
+      }
+      const row = rawDb.prepare("SELECT * FROM merchant_reg_otps WHERE mobile = ? AND expires_at > datetime('now')").get(mobile10);
+      if (!row) {
+        json(res, 400, { error: 'WhatsApp OTP expired or not sent. Please click Send OTP again.' });
+        return true;
+      }
+      if (Number(row.attempts || 0) >= 5) {
+        rawDb.prepare('DELETE FROM merchant_reg_otps WHERE mobile = ?').run(mobile10);
+        json(res, 429, { error: 'Too many wrong attempts. Please request a new WhatsApp OTP.' });
+        return true;
+      }
+      const presentedHash = crypto.createHash('sha256').update(otp).digest('hex');
+      const a = Buffer.from(presentedHash, 'hex');
+      const b = Buffer.from(row.otp_hash, 'hex');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        rawDb.prepare('UPDATE merchant_reg_otps SET attempts = attempts + 1 WHERE mobile = ?').run(mobile10);
+        json(res, 401, { error: 'Invalid WhatsApp verification code. Please try again.' });
+        return true;
+      }
+      rawDb.prepare('DELETE FROM merchant_reg_otps WHERE mobile = ?').run(mobile10);
+      const waVerifiedToken = signSession({ regWaMobile: mobile10, exp: Date.now() + 20 * 60 * 1000 });
+      json(res, 200, { success: true, waVerifiedToken, message: 'WhatsApp number verified!' });
+      return true;
+    }
+
     // 3a. Step 1 of Merchant Signup: Initialize ₹2,999 UPI Payment
     if (req.method === 'POST' && pathname === '/api/public/merchants/register-init') {
       const body = await readJsonBody(req);
@@ -462,15 +579,27 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       const businessName = String(body.businessName || '').trim();
       const email = String(body.email || '').trim().toLowerCase();
       const mobile = String(body.mobile || '').trim();
+      const mobile10 = mobile.replace(/[^0-9]/g, '').slice(-10);
       const password = String(body.password || '');
       const upiId = String(body.upiId || '').trim();
+      const waVerifiedToken = String(body.waVerifiedToken || '').trim();
 
       if (!ownerName || !businessName || !email || !mobile || password.length < 6) {
         json(res, 400, { error: 'Please fill all required fields (password min 6 chars).' });
         return true;
       }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        json(res, 400, { error: 'Invalid email address.' });
+      const emailCheck = await validateRealEmail(email);
+      if (!emailCheck.valid) {
+        json(res, 400, { error: emailCheck.error });
+        return true;
+      }
+      if (!/^[6-9]\d{9}$/.test(mobile10)) {
+        json(res, 400, { error: 'Please enter a valid 10-digit Indian WhatsApp mobile number.' });
+        return true;
+      }
+      const waSession = verifySession(waVerifiedToken);
+      if (!waSession || waSession.regWaMobile !== mobile10) {
+        json(res, 400, { error: 'Please verify your WhatsApp number with the 6-digit OTP before proceeding.' });
         return true;
       }
       if (upiId && !isValidVpa(upiId)) {
