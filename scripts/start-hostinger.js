@@ -131,7 +131,10 @@ const gateway = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/' && req.method === 'GET') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache, no-store, must-revalidate'
+      });
       return res.end(landingHtml);
     }
 
@@ -190,6 +193,7 @@ const gateway = http.createServer(async (req, res) => {
           lastObservationAt: d.last_observation_at
         };
       });
+      const obsCount = rawDb.prepare('SELECT count(*) as cnt FROM payment_observations').get()?.cnt || 0;
       const gmailActive = gmailPoller.lifecycleState === 'ACTIVE' || gmailPoller.isRunning;
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({
@@ -198,6 +202,7 @@ const gateway = http.createServer(async (req, res) => {
           isLoggedIn: Boolean(gmailPoller.credentials?.refreshToken),
           isRunning: Boolean(gmailPoller.isRunning),
           emailsObserved: gmailPoller.processedMessageIds?.size || 0,
+          observationsInDb: obsCount,
           lastCheckedAt: gmailPoller.lastPollAt ? gmailPoller.lastPollAt.toISOString() : null,
           degradedReason: gmailPoller.degradedReason || null
         },
