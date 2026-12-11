@@ -361,6 +361,33 @@
         </div>
       </div>
 
+      <div class="grid-2" style="margin-bottom:24px;">
+        <div class="card">
+          <h2 class="card-title">SMS Observer (Android Bank SMS)</h2>
+          <span class="hint" style="margin-bottom:12px;">Pair your Android phone where bank credit SMS alerts arrive for instant UPI verification.</span>
+          <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
+            <input id="smsDevName" placeholder="Phone Name (e.g. Store Phone)" style="flex:1;min-width:160px;padding:8px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);" />
+            <button class="btn btn-sm" type="button" onclick="pairMerchantSmsDevice()">Pair Android Device</button>
+          </div>
+          <div id="smsPairCreds" style="display:none;background:#0b1120;border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.78rem;"></div>
+          <div id="smsDeviceList" style="font-size:0.84rem;color:var(--muted);">Loading SMS devices...</div>
+        </div>
+
+        <div class="card">
+          <h2 class="card-title">Gmail Observer (Bank Email Alerts)</h2>
+          <span class="hint" style="margin-bottom:12px;">Connect the Gmail account where your bank sends UPI credit email alerts.</span>
+          <div id="gmailObsStatus" style="margin-bottom:12px;font-size:0.88rem;color:var(--muted);">Checking Gmail status...</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+            <button class="btn btn-sm" id="btnConnectGmail" type="button" onclick="connectMerchantGmail()">Connect Gmail (Google OAuth)</button>
+            <button class="btn btn-sm btn-outline" id="btnDisconnectGmail" type="button" onclick="disconnectMerchantGmail()" style="display:none;">Disconnect</button>
+          </div>
+          <div style="font-size:0.78rem;color:var(--muted);">
+            <div>Webhook Ingest: <code id="obsWebhookUrl" style="color:#7dd3fc;">-</code></div>
+            <div>Receiving Account ID: <code id="obsRecAccId" style="color:#7dd3fc;">-</code></div>
+          </div>
+        </div>
+      </div>
+
       <div class="card" style="margin-bottom:24px;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
           <div>
@@ -572,7 +599,104 @@
           </tr>
         `).join('');
       }
+      loadMerchantObservers();
     }
+
+    async function loadMerchantObservers() {
+      try {
+        const res = await fetch('/api/merchant/observers');
+        if (!res.ok) return;
+        const o = await res.json();
+        document.getElementById('obsWebhookUrl').textContent = o.gmail?.webhookIngestUrl || '-';
+        document.getElementById('obsRecAccId').textContent = o.receivingAccountId || '-';
+
+        const listEl = document.getElementById('smsDeviceList');
+        if (!o.sms?.devices?.length) {
+          listEl.innerHTML = 'No Android SMS device paired yet. Click <strong>Pair Android Device</strong> above to get your Device ID &amp; Signing Key.';
+        } else {
+          listEl.innerHTML = o.sms.devices.map(d => `
+            <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border);gap:8px;">
+              <div>
+                <strong style="color:var(--text);">${d.deviceName}</strong>
+                <span class="badge ${d.online ? 'badge-ok' : 'badge-warn'}" style="margin-left:6px;">${d.online ? 'ONLINE' : 'STANDBY'}</span><br>
+                <code style="font-size:0.74rem;color:#7dd3fc;">${d.id}</code>
+              </div>
+              <button class="btn btn-sm btn-outline" type="button" onclick="disconnectMerchantSmsDevice('${d.id}')">Remove</button>
+            </div>
+          `).join('');
+        }
+
+        const gEl = document.getElementById('gmailObsStatus');
+        const btnConn = document.getElementById('btnConnectGmail');
+        const btnDisc = document.getElementById('btnDisconnectGmail');
+        if (o.gmail?.connected) {
+          gEl.innerHTML = `<span class="badge badge-ok">CONNECTED</span> <strong style="color:var(--text);margin-left:6px;">${o.gmail.connectedEmail || 'Gmail Account'}</strong>`;
+          btnConn.textContent = 'Reconnect Gmail';
+          btnDisc.style.display = 'inline-block';
+        } else {
+          gEl.innerHTML = `<span class="badge badge-warn">NOT CONNECTED</span> <span style="margin-left:6px;">Connect Gmail to auto-verify bank email alerts.</span>`;
+          btnConn.textContent = 'Connect Gmail (Google OAuth)';
+          btnDisc.style.display = 'none';
+        }
+      } catch {}
+    }
+
+    async function pairMerchantSmsDevice() {
+      const deviceName = document.getElementById('smsDevName').value.trim() || 'Merchant Android';
+      const res = await fetch('/api/merchant/observers/sms/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceName })
+      });
+      const d = await res.json();
+      if (!res.ok) return alert(d.error || 'Pairing failed');
+      const box = document.getElementById('smsPairCreds');
+      box.style.display = 'block';
+      box.innerHTML = `
+        <div style="color:#4ade80;font-weight:600;margin-bottom:4px;">Device Paired! Save these credentials in your SMS Observer app:</div>
+        <div>Device ID: <code style="color:#7dd3fc;">${d.deviceId}</code></div>
+        <div>Signing Key: <code style="color:#fbbf24;word-break:break-all;">${d.signingKey}</code></div>
+        <div>Events URL: <code style="color:#cbd5e1;">${d.ingestUrl}</code></div>
+        <div>Heartbeat URL: <code style="color:#cbd5e1;">${d.heartbeatUrl}</code></div>
+      `;
+      document.getElementById('smsDevName').value = '';
+      loadMerchantObservers();
+    }
+
+    async function disconnectMerchantSmsDevice(deviceId) {
+      await fetch('/api/merchant/observers/sms/pair', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disconnect', deviceId })
+      });
+      loadMerchantObservers();
+    }
+
+    async function connectMerchantGmail() {
+      const res = await fetch('/api/merchant/observers/gmail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'get_oauth_url' })
+      });
+      const d = await res.json();
+      if (!res.ok || !d.authUrl) return alert(d.error || 'Could not start Google OAuth');
+      window.open(d.authUrl, 'merchantGmailOAuth', 'width=520,height=640');
+    }
+
+    async function disconnectMerchantGmail() {
+      await fetch('/api/merchant/observers/gmail', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'disconnect' })
+      });
+      loadMerchantObservers();
+    }
+
+    window.addEventListener('message', (e) => {
+      if (e?.data?.type === 'MERCHANT_GMAIL_CONNECTED') {
+        loadMerchantObservers();
+      }
+    });
 
     async function saveMerchantSettings(e) {
       e.preventDefault();

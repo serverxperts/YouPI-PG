@@ -228,6 +228,14 @@ const gateway = http.createServer(async (req, res) => {
       }));
     }
 
+    if (pathname === '/oauth/callback') {
+      const urlObj = new URL(req.url, process.env.YOUPI_SINGLE_ORIGIN_URL);
+      if ((urlObj.searchParams.get('state') || '').startsWith('m_')) {
+        if (await handleMerchantPortal(req, res, pathname)) return;
+      }
+      return gmailRawServer.emit('request', req, res);
+    }
+
     if (pathname.startsWith('/oauth/')) {
       return gmailRawServer.emit('request', req, res);
     }

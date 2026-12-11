@@ -744,6 +744,202 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       return true;
     }
 
+    // 7b. Authenticated Merchant Observers (SMS & Gmail)
+    if (req.method === 'GET' && pathname === '/api/merchant/observers') {
+      const acc = getAuthenticatedMerchant(req);
+      if (!acc) {
+        json(res, 401, { error: 'Unauthorized' });
+        return true;
+      }
+      const smsDevices = rawDb.prepare(`
+        SELECT id, device_name, device_model, is_active, last_heartbeat_at, last_observation_at, created_at
+        FROM android_devices
+        WHERE merchant_id = ? AND is_active = 1
+        ORDER BY created_at DESC
+      `).all(acc.merchant_id).map((d) => ({
+        id: d.id,
+        deviceName: d.device_name || 'Android Device',
+        deviceModel: d.device_model || 'Android',
+        lastHeartbeatAt: d.last_heartbeat_at,
+        lastObservationAt: d.last_observation_at,
+        online: Boolean(d.last_heartbeat_at && (Date.now() - new Date(d.last_heartbeat_at + (d.last_heartbeat_at.endsWith('Z') ? '' : 'Z')).getTime() < 300000))
+      }));
+
+      const upiRow = rawDb.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
+      const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
+      const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+      let branding = {};
+      let defBranding = {};
+      try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+      try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+      const gCfg = branding.gmailConfig || {};
+      const pGCfg = defBranding.gmailConfig || {};
+
+      json(res, 200, {
+        merchantId: acc.merchant_id,
+        receivingAccountId: upiRow?.id || '',
+        sms: {
+          devices: smsDevices,
+          ingestUrl: `${singleOrigin}/api/v1/pollers/android/events`,
+          heartbeatUrl: `${singleOrigin}/api/v1/pollers/android/heartbeat`,
+          pairUrl: `${singleOrigin}/api/v1/pollers/android/pair`
+        },
+        gmail: {
+          connected: Boolean(gCfg.refreshToken),
+          connectedEmail: gCfg.connectedEmail || '',
+          status: gCfg.refreshToken ? (gCfg.status || 'CONNECTED') : 'DISCONNECTED',
+          lastTestedAt: gCfg.lastTestedAt || null,
+          oauthAvailable: Boolean(pGCfg.clientId && pGCfg.clientSecret),
+          webhookIngestUrl: `${singleOrigin}/api/v1/pollers/events`
+        }
+      });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/merchant/observers/sms/pair') {
+      const acc = getAuthenticatedMerchant(req);
+      if (!acc) {
+        json(res, 401, { error: 'Unauthorized' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      if (body.action === 'disconnect' && body.deviceId) {
+        rawDb.prepare('UPDATE android_devices SET is_active = 0 WHERE id = ? AND merchant_id = ?')
+          .run(String(body.deviceId).trim(), acc.merchant_id);
+        json(res, 200, { success: true });
+        return true;
+      }
+      const deviceId = 'and_' + crypto.randomUUID();
+      const signingKey = crypto.randomBytes(32).toString('hex');
+      const deviceName = String(body.deviceName || 'Merchant Android').trim().slice(0, 80);
+      const deviceModel = String(body.deviceModel || 'Android').trim().slice(0, 80);
+      rawDb.prepare(`
+        INSERT INTO android_devices (id, merchant_id, device_name, device_model, signing_key, is_active, created_at)
+        VALUES (?, ?, ?, ?, ?, 1, datetime('now'))
+      `).run(deviceId, acc.merchant_id, deviceName, deviceModel, signingKey);
+
+      json(res, 200, {
+        success: true,
+        deviceId,
+        signingKey,
+        merchantId: acc.merchant_id,
+        ingestUrl: `${singleOrigin}/api/v1/pollers/android/events`,
+        heartbeatUrl: `${singleOrigin}/api/v1/pollers/android/heartbeat`
+      });
+      return true;
+    }
+
+    if (req.method === 'POST' && pathname === '/api/merchant/observers/gmail') {
+      const acc = getAuthenticatedMerchant(req);
+      if (!acc) {
+        json(res, 401, { error: 'Unauthorized' });
+        return true;
+      }
+      const body = await readJsonBody(req);
+      if (body.action === 'disconnect') {
+        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
+        let branding = {};
+        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+        delete branding.gmailConfig;
+        rawDb.prepare('UPDATE merchants SET branding_json = ?, updated_at = datetime(\'now\') WHERE id = ?')
+          .run(JSON.stringify(branding), acc.merchant_id);
+        json(res, 200, { success: true });
+        return true;
+      }
+
+      if (body.action === 'get_oauth_url') {
+        const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+        let defBranding = {};
+        try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+        const clientId = defBranding?.gmailConfig?.clientId || process.env.GMAIL_CLIENT_ID || '';
+        const clientSecret = defBranding?.gmailConfig?.clientSecret || process.env.GMAIL_CLIENT_SECRET || '';
+        if (!clientId || !clientSecret) {
+          json(res, 400, { error: 'Platform Google OAuth Client ID/Secret is not configured yet.' });
+          return true;
+        }
+        const redirectUri = process.env.GMAIL_REDIRECT_URI || `${singleOrigin}/oauth/callback`;
+        const state = 'm_' + signSession({ merchantId: acc.merchant_id, exp: Date.now() + 10 * 60 * 1000 });
+        const scope = encodeURIComponent('https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/userinfo.email');
+        const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=${scope}&access_type=offline&prompt=consent&include_granted_scopes=true&state=${encodeURIComponent(state)}`;
+        json(res, 200, { authUrl });
+        return true;
+      }
+
+      json(res, 400, { error: 'Unsupported action' });
+      return true;
+    }
+
+    if (req.method === 'GET' && pathname === '/oauth/callback') {
+      const url = new URL(req.url, singleOrigin);
+      const rawState = String(url.searchParams.get('state') || '');
+      const code = url.searchParams.get('code');
+      const oauthErr = url.searchParams.get('error');
+      const parsed = rawState.startsWith('m_') ? verifySession(rawState.slice(2)) : null;
+      if (!parsed?.merchantId) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end('<h2>Invalid or expired merchant OAuth state.</h2><p>Please retry from your Merchant Dashboard.</p>');
+        return true;
+      }
+      if (oauthErr || !code) {
+        res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<h2>Google OAuth Error</h2><p>${String(oauthErr || 'Missing authorization code').replace(/[&<>]/g, '')}</p>`);
+        return true;
+      }
+      const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+      let defBranding = {};
+      try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+      const clientId = defBranding?.gmailConfig?.clientId || process.env.GMAIL_CLIENT_ID || '';
+      const clientSecret = defBranding?.gmailConfig?.clientSecret || process.env.GMAIL_CLIENT_SECRET || '';
+      const redirectUri = process.env.GMAIL_REDIRECT_URI || `${singleOrigin}/oauth/callback`;
+      try {
+        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({
+            code,
+            client_id: clientId,
+            client_secret: clientSecret,
+            redirect_uri: redirectUri,
+            grant_type: 'authorization_code'
+          })
+        });
+        const tokenData = await tokenRes.json();
+        if (!tokenData.refresh_token && !tokenData.access_token) {
+          throw new Error(tokenData.error_description || tokenData.error || 'Token exchange failed');
+        }
+        let userEmail = '';
+        try {
+          const uRes = await fetch('https://www.googleapis.com/oauth2/v2/userinfo', {
+            headers: { Authorization: `Bearer ${tokenData.access_token}` }
+          });
+          if (uRes.ok) userEmail = (await uRes.json()).email || '';
+        } catch {}
+
+        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(parsed.merchantId);
+        let branding = {};
+        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+        branding.gmailConfig = {
+          ...(branding.gmailConfig || {}),
+          clientId,
+          clientSecret,
+          refreshToken: tokenData.refresh_token || branding?.gmailConfig?.refreshToken || '',
+          accessToken: tokenData.access_token || '',
+          connectedEmail: userEmail,
+          status: 'CONNECTED',
+          lastTestedAt: new Date().toISOString()
+        };
+        rawDb.prepare('UPDATE merchants SET branding_json = ?, updated_at = datetime(\'now\') WHERE id = ?')
+          .run(JSON.stringify(branding), parsed.merchantId);
+
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<!DOCTYPE html><html><body style="font-family:sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;"><div><h2>Gmail Connected!</h2><p>${userEmail}</p><script>try{if(window.opener){window.opener.postMessage({type:'MERCHANT_GMAIL_CONNECTED',email:${JSON.stringify(userEmail)}},'*');}}catch{}setTimeout(()=>window.close(),1200);</script></div></body></html>`);
+      } catch (err) {
+        res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(`<h2>Gmail OAuth Failed</h2><p>${String(err.message).replace(/[&<>]/g, '')}</p>`);
+      }
+      return true;
+    }
+
     // 8. Authenticated Merchant Payment Session Creator
     if (req.method === 'POST' && pathname === '/api/merchant/create-payment') {
       const acc = getAuthenticatedMerchant(req);
