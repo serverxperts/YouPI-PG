@@ -1776,12 +1776,13 @@
       const pcSocialWrap = document.getElementById('pcSocialProofWrap');
       const pcSocialProof = document.getElementById('pcSocialProofText');
       if (pcSocialWrap) {
-        if (b.hideSubbanner) {
+        const customNotice = b.subbannerText || b.sidebarNotice || '';
+        if (b.hideSubbanner || !customNotice) {
           pcSocialWrap.style.display = 'none';
         } else {
           pcSocialWrap.style.display = 'flex';
           if (pcSocialProof) {
-            pcSocialProof.textContent = b.subbannerText || b.sidebarNotice || `500+ orders last month from ${data.merchantName || 'Merchant'}`;
+            pcSocialProof.textContent = customNotice;
           }
         }
       }
