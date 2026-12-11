@@ -185,19 +185,6 @@ export function upiObserversAcceptingPayments(health) {
  * New UPI payments additionally require smsHealthy. Gmail alone does not accept new sessions.
  */
 export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode = 'OFFLINE', merchantId = '00000000-0000-0000-0000-000000000001') {
-  if (process.env.YOUPI_ENFORCE_OBSERVER_HEALTH === 'false') {
-    return {
-      status: 'WORKING',
-      tier: 'GREEN',
-      label: 'Server Is Working',
-      isWorking: true,
-      reason: 'Direct UPI checkout active',
-      smsHealthy: true,
-      gmailHealthy: true,
-      warning: null,
-      recommendedAlternative: null
-    };
-  }
   // 0. Check False Narrative Dev Switch (Active for 10 minutes from enabling time)
   const productionLock = process.env.NODE_ENV === 'production' || process.env.YOUPI_MODE === 'production';
   try {
@@ -297,13 +284,18 @@ export async function checkUpiServerHealth(ctx, enabledMethods = [], sellingMode
   // 2. Check Gmail OAuth Configuration & Active Poller
   try {
     const merchant = ctx.merchantRepo?.findById ? ctx.merchantRepo.findById(merchantId) : null;
-    const gmailConfig = merchant?.branding?.gmailConfig || {};
+    const defaultMerchant = (merchantId !== '00000000-0000-0000-0000-000000000001' && ctx.merchantRepo?.findById)
+      ? ctx.merchantRepo.findById('00000000-0000-0000-0000-000000000001')
+      : null;
+    const gmailConfig = (merchant?.branding?.gmailConfig?.refreshToken || merchant?.branding?.gmailConfig?.apiKey)
+      ? merchant.branding.gmailConfig
+      : (defaultMerchant?.branding?.gmailConfig || {});
     const hasRefreshToken = Boolean(gmailConfig.refreshToken && gmailConfig.refreshToken.trim());
     const hasApiKey = Boolean(gmailConfig.apiKey && gmailConfig.apiKey.trim());
 
     if (hasRefreshToken || hasApiKey) {
       let pollerActive = false;
-      const gmailBaseUrl = process.env.GMAIL_OBSERVER_URL || `http://127.0.0.1:${process.env.GMAIL_OBSERVER_PORT || 6003}`;
+      const gmailBaseUrl = process.env.GMAIL_OBSERVER_URL || `http://127.0.0.1:${process.env.GMAIL_OBSERVER_PORT || process.env.PORT || 6003}`;
 
       try {
         const res = await fetch(new URL('/health', gmailBaseUrl), { signal: AbortSignal.timeout(800) });

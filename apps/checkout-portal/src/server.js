@@ -199,6 +199,17 @@ export class CheckoutServer {
     }
   }
 
+  async fetchServerHealth() {
+    try {
+      const healthUrl = new URL('/api/v1/checkout/server-health', this.apiBaseUrl);
+      const res = await fetch(healthUrl, { signal: AbortSignal.timeout(1500) });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+
   loadTemplateWithPartials() {
     try {
       let content = fs.readFileSync(this.htmlTemplatePath, 'utf8');
@@ -236,7 +247,7 @@ export class CheckoutServer {
     // This avoids cross-origin blocking, CORS errors, and tunnel DNS resolution issues.
     const clientApiBase = '';
 
-    const indicator = state?.upiServerIndicator || { status: 'WORKING', tier: 'GREEN', label: 'Server Is Working', isWorking: true };
+    const indicator = state?.upiServerIndicator || { status: 'ISSUES', tier: 'RED', label: 'Server Facing Issues' };
     const tier = indicator.tier || (indicator.status === 'WORKING' ? 'GREEN' : (indicator.status === 'BUSY' ? 'YELLOW' : 'RED'));
     const healthClass = tier === 'GREEN' ? 'is-working' : (tier === 'YELLOW' ? 'is-busy' : 'is-issues');
     const healthLabel = indicator.label || (tier === 'GREEN' ? 'Server Is Working' : (tier === 'YELLOW' ? 'UPI Server Busy' : 'Server Facing Issues'));
@@ -532,7 +543,13 @@ export class CheckoutServer {
       const checkoutMatch = pathname.match(/^\/checkout\/([^/]+)$/);
       if (checkoutMatch) {
         const paymentId = checkoutMatch[1];
-        const state = await this.fetchPaymentState(paymentId);
+        let state = await this.fetchPaymentState(paymentId);
+        if (!state) {
+          const liveHealth = await this.fetchServerHealth();
+          if (liveHealth) {
+            state = { upiServerIndicator: liveHealth };
+          }
+        }
 
         const rendered = this.renderHtml(paymentId, state);
         res.writeHead(200, {
