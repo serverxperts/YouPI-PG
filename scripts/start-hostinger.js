@@ -45,6 +45,7 @@ process.env.YOUPI_MODE = 'production';
 process.env.YOUPI_ALLOW_DEV_TOOLS = 'false';
 process.env.YOUPI_EXPOSE_DEV_OTP = 'false';
 process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'false';
+process.env.YOUPI_ENFORCE_OBSERVER_HEALTH = process.env.YOUPI_ENFORCE_OBSERVER_HEALTH || 'false';
 process.env.USE_SQLITE_FALLBACK = 'true';
 process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite');
 if (process.env.ADMIN_API_TOKEN && !process.env.OBSERVER_API_TOKEN) {
