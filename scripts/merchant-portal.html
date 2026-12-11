@@ -453,6 +453,11 @@
       });
       const d = await res.json();
       if (!res.ok) return showMsg('authMsg', d.error || 'UTR submission failed', true);
+      if (d.status === 'APPROVED') {
+        localStorage.removeItem('aradhya_pending_reg_id');
+        await loadDashboard();
+        return;
+      }
       document.getElementById('payStep').style.display = 'none';
       document.getElementById('waitStep').style.display = 'block';
       document.getElementById('waitUtr').textContent = utr;

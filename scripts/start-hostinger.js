@@ -76,6 +76,12 @@ try {
       rawDb.prepare('UPDATE merchants SET business_name = ?, webhook_url = ?, branding = ? WHERE id = ?')
         .run(nextBusinessName, nextWebhookUrl, JSON.stringify(branding), row.id);
     }
+    // Replace demo merchant@upi with configured platform UPI ID
+    const demoUpi = rawDb.prepare("SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND upi_id = 'merchant@upi'").get(row.id);
+    if (demoUpi) {
+      rawDb.prepare("UPDATE payment_receiving_accounts SET upi_id = '6201567570@cnrb', payee_name = ? WHERE id = ?")
+        .run(BRAND_NAME, demoUpi.id);
+    }
   }
 } catch {}
 

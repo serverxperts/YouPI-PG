@@ -263,6 +263,31 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
     return { accountId, merchantId, apiKey };
   }
 
+  function tryAutoVerifyRegistration(reg) {
+    if (!reg || reg.status !== 'PAYMENT_SUBMITTED' || !reg.utr) return null;
+    const existingAcc = rawDb.prepare('SELECT id, merchant_id FROM merchant_accounts WHERE email = ?').get(reg.email);
+    if (existingAcc) return null;
+
+    const expectedPaise = Math.round(Number(reg.amount_inr) * 100);
+    const obs = rawDb.prepare(`
+      SELECT id FROM payment_observations
+      WHERE UPPER(TRIM(bank_reference_number)) = ?
+        AND amount_paise = ?
+        AND attribution_status = 'UNATTRIBUTED'
+      LIMIT 1
+    `).get(String(reg.utr).trim().toUpperCase(), expectedPaise);
+
+    if (!obs) return null;
+
+    const created = provisionMerchantFromRegistration(reg);
+    rawDb.prepare(`
+      UPDATE payment_observations
+      SET attribution_status = 'ATTRIBUTED'
+      WHERE id = ?
+    `).run(obs.id);
+    return created;
+  }
+
   return async function handleMerchantPortal(req, res, pathname) {
     // 1. HTML Pages
     if (
@@ -384,10 +409,23 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         WHERE id = ?
       `).run(utr, regId);
 
+      const updatedReg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);
+      const autoCreated = tryAutoVerifyRegistration(updatedReg);
+      if (autoCreated) {
+        const token = signSession({ accountId: autoCreated.accountId, merchantId: autoCreated.merchantId, exp: Date.now() + 7 * 24 * 3600 * 1000 });
+        json(
+          res,
+          200,
+          { success: true, status: 'APPROVED', message: 'Payment automatically verified! Merchant ID activated.' },
+          { 'Set-Cookie': `${COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=${7 * 24 * 3600}` }
+        );
+        return true;
+      }
+
       json(res, 200, {
         success: true,
         status: 'PAYMENT_SUBMITTED',
-        message: 'UTR submitted! Your Merchant ID will be activated once ₹' + reg.amount_inr + ' payment is verified.'
+        message: 'UTR submitted! Waiting for automatic bank confirmation...'
       });
       return true;
     }
@@ -396,10 +434,16 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
     if (req.method === 'GET' && pathname === '/api/public/merchants/register-status') {
       const url = new URL(req.url, singleOrigin);
       const regId = String(url.searchParams.get('id') || '').trim();
-      const reg = rawDb.prepare('SELECT id, business_name, amount_inr, utr, status, merchant_id FROM merchant_registrations WHERE id = ?').get(regId);
+      let reg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);
       if (!reg) {
         json(res, 404, { error: 'Registration not found' });
         return true;
+      }
+      if (reg.status === 'PAYMENT_SUBMITTED' && reg.utr) {
+        const autoCreated = tryAutoVerifyRegistration(reg);
+        if (autoCreated) {
+          reg = rawDb.prepare('SELECT * FROM merchant_registrations WHERE id = ?').get(regId);
+        }
       }
       if (reg.status === 'APPROVED' && reg.merchant_id) {
         const acc = rawDb.prepare('SELECT id, merchant_id FROM merchant_accounts WHERE merchant_id = ?').get(reg.merchant_id);
