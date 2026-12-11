@@ -6,6 +6,8 @@ import { getDatabase, ensureDatabaseInitialized, runMigrations } from '../packag
 import { createPaymentApp } from '../apps/payment-api/src/index.js';
 import { CheckoutServer } from '../apps/checkout-portal/src/server.js';
 import { AdminServer } from '../apps/merchant-admin/src/server.js';
+import { GmailObserverServer } from '../apps/gmail-observer/src/server.js';
+import { GmailPoller } from '../apps/gmail-observer/src/gmail-poller.js';
 import { createMerchantPortalHandler } from './merchant-portal.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -37,6 +39,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 // Production-safe runtime configuration
 process.env.DEFAULT_APP_NAME = (process.env.DEFAULT_APP_NAME || '').trim() || 'Aradhya Pay';
 process.env.YOUPI_SINGLE_ORIGIN_URL = (process.env.YOUPI_SINGLE_ORIGIN_URL || '').trim() || 'https://upi.aradhyaerp.in';
+process.env.GMAIL_REDIRECT_URI = (process.env.GMAIL_REDIRECT_URI || '').trim() || 'https://upi.aradhyaerp.in/oauth/callback';
 process.env.NODE_ENV = 'production';
 process.env.YOUPI_MODE = 'production';
 process.env.YOUPI_ALLOW_DEV_TOOLS = 'false';
@@ -89,6 +92,9 @@ const paymentApp = createPaymentApp(db);
 const paymentRawServer = paymentApp.rawServer;
 const checkoutRawServer = new CheckoutServer().createServer();
 const adminRawServer = new AdminServer({ db }).createServer();
+const gmailPoller = new GmailPoller();
+const gmailRawServer = new GmailObserverServer({ poller: gmailPoller }).createServer();
+gmailPoller.startBootLifecycle().catch(() => {});
 const handleMerchantPortal = createMerchantPortalHandler({
   db,
   paymentRawServer,
@@ -151,6 +157,10 @@ const gateway = http.createServer(async (req, res) => {
       }, 15000);
       req.on('close', () => clearInterval(timer));
       return;
+    }
+
+    if (pathname.startsWith('/oauth/')) {
+      return gmailRawServer.emit('request', req, res);
     }
 
     if (
