@@ -2827,7 +2827,7 @@
         </div>
 
         <!-- FALSE NARRATIVE DEV SWITCH (FEATURE 65 / DEV TOOLS) -->
-        <div class="card"
+        <div class="card" id="cardFalseNarrative"
           style="border:2px solid #8b5cf6; background:linear-gradient(135deg, rgba(139,92,246,0.1) 0%, var(--bg-card) 100%); margin-bottom:1.5rem;">
           <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:1rem;">
             <div style="flex:1; min-width:280px;">
@@ -2878,20 +2878,20 @@
           </div>
         </div>
 
-        <!-- YOUPI SHOWCASE STORE PORT 5000 MASTER TOGGLE CARD -->
-        <div class="card"
+        <!-- ARADHYA PAY SHOWCASE STORE PORT 5000 MASTER TOGGLE CARD -->
+        <div class="card" id="cardShowcaseStore"
           style="border:2px solid #38bdf8; background:linear-gradient(135deg, rgba(56,189,248,0.06) 0%, var(--bg-card) 100%);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
             <div>
               <div style="display:flex; align-items:center; gap:0.6rem;">
                 <span style="font-size:1.35rem;">🛍️</span>
-                <strong style="font-size:1.15rem; color:var(--text-heading);">YOUPI Showcase Store (Port 5000)</strong>
+                <strong style="font-size:1.15rem; color:var(--text-heading);">Aradhya Pay Showcase Store (Port 5000)</strong>
                 <span class="badge" id="cardStoreBadge"
                   style="font-size:0.8rem; padding:0.3rem 0.75rem;">CHECKING...</span>
               </div>
               <p
                 style="font-size:0.84rem; color:var(--text-muted); margin-top:0.4rem; max-width:720px; line-height:1.5;">
-                Toggle the public YOUPI Showcase Store on or off anytime. When disabled, the Node process is terminated
+                Toggle the public Showcase Store on or off anytime. When disabled, the Node process is terminated
                 and host port <code>5000</code> is freed. When enabled, it launches instantly.
               </p>
             </div>
@@ -5558,6 +5558,10 @@
 
         const storeBadge = document.getElementById('headerStoreBadge');
         if (storeBadge) storeBadge.style.display = 'none';
+        ['cardDeveloperTestMode', 'cardFalseNarrative', 'cardShowcaseStore'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.style.display = 'none';
+        });
 
         container.innerHTML = prodRoutes.map(r => `
         <div style="background:var(--bg-box); border:1px solid var(--border); border-radius:0.5rem; padding:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:1rem;">
