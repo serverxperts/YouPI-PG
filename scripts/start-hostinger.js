@@ -240,6 +240,11 @@ const gateway = http.createServer(async (req, res) => {
       return gmailRawServer.emit('request', req, res);
     }
 
+    if (pathname === '/youpi-sms-gateway.apk' || pathname === '/downloads/youpi-sms-gateway.apk') {
+      req.url = '/youpi-sms-gateway.apk';
+      return paymentRawServer.emit('request', req, res);
+    }
+
     if (
       pathname === '/health' ||
       pathname.startsWith('/api/v1/') ||
