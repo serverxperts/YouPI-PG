@@ -455,6 +455,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         merchantId: acc.merchant_id,
         amount: amountInr,
         currency: 'INR',
+        method: body.method || 'MANUAL_UPI',
         orderId: body.orderId || `ORD-${Date.now()}`,
         customerName: body.customerName || 'Customer',
         customerMobile: body.customerMobile || '9999999999'
