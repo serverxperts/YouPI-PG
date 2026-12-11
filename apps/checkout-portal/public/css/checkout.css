@@ -106,12 +106,14 @@
 
     @media (min-width: 601px) {
       body:not(.is-embedded) {
-        padding: 24px;
+        padding: 16px;
+        box-sizing: border-box;
       }
 
       body:not(.is-embedded) .ypg-wrapper {
-        min-height: 640px;
-        max-height: 92vh;
+        min-height: 0;
+        height: min(640px, calc(100dvh - 32px));
+        max-height: calc(100dvh - 32px);
         border-radius: 16px;
       }
 
@@ -2260,14 +2262,16 @@
       }
 
       body:not(.is-embedded) {
-        padding: 20px;
+        padding: 16px;
+        box-sizing: border-box;
       }
 
       .ypg-wrapper {
         width: 900px !important;
-        max-width: 95vw !important;
-        height: 600px !important;
-        max-height: 92vh !important;
+        max-width: calc(100vw - 32px) !important;
+        height: min(600px, calc(100dvh - 32px)) !important;
+        min-height: 0 !important;
+        max-height: calc(100dvh - 32px) !important;
         border-radius: 16px !important;
         display: flex !important;
         flex-direction: row !important;
