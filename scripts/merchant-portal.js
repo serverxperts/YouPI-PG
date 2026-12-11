@@ -560,6 +560,27 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       }
       const body = await readJsonBody(req);
 
+      if (body.merchantId && body.action === 'delete') {
+        const acc = rawDb.prepare('SELECT * FROM merchant_accounts WHERE merchant_id = ?').get(body.merchantId);
+        if (!acc) {
+          json(res, 404, { error: 'Merchant not found' });
+          return true;
+        }
+        rawDb.exec('BEGIN');
+        try {
+          rawDb.prepare('DELETE FROM payment_sessions WHERE merchant_id = ?').run(body.merchantId);
+          rawDb.prepare('DELETE FROM payment_receiving_accounts WHERE merchant_id = ?').run(body.merchantId);
+          rawDb.prepare('DELETE FROM merchant_accounts WHERE merchant_id = ?').run(body.merchantId);
+          rawDb.prepare('DELETE FROM merchants WHERE id = ?').run(body.merchantId);
+          rawDb.exec('COMMIT');
+        } catch (delErr) {
+          try { rawDb.exec('ROLLBACK'); } catch {}
+          throw delErr;
+        }
+        json(res, 200, { success: true, deletedMerchantId: body.merchantId });
+        return true;
+      }
+
       if (body.merchantId) {
         const acc = rawDb.prepare('SELECT * FROM merchant_accounts WHERE merchant_id = ?').get(body.merchantId);
         if (!acc) {

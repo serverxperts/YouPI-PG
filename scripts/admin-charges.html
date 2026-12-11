@@ -124,7 +124,10 @@
               <option value="SUSPENDED" ${m.status === 'SUSPENDED' ? 'selected' : ''}>SUSPENDED</option>
             </select>
           </td>
-          <td><button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveMerchant('${m.merchantId}')">Save</button></td>
+          <td>
+            <button class="btn" style="padding:6px 12px;font-size:0.8rem;" onclick="saveMerchant('${m.merchantId}')">Save</button>
+            <button class="btn" style="padding:6px 10px;font-size:0.8rem;background:#dc2626;margin-left:4px;" onclick="deleteMerchant('${m.merchantId}', '${m.businessName.replace(/'/g, '')}')">Delete</button>
+          </td>
         </tr>
       `).join('');
     }
@@ -157,6 +160,15 @@
           customFlatFeeInr: flt === '' ? null : Number(flt),
           status
         })
+      });
+      loadAll();
+    }
+    async function deleteMerchant(merchantId, name) {
+      if (!confirm('Delete merchant "' + name + '" and its test sessions?')) return;
+      await fetch('/api/v1/admin/platform-charges', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + getToken() },
+        body: JSON.stringify({ merchantId, action: 'delete' })
       });
       loadAll();
     }
