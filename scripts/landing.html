@@ -3,487 +3,646 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Aradhya Pay — Instant Self-Hosted UPI Payment Gateway</title>
-  <meta name="description" content="Accept instant UPI payments with 0% transaction fee, dynamic QR checkout, and real-time bank settlement on Aradhya Pay." />
+  <title>Aradhya Pay — Direct UPI Payment Infrastructure</title>
+  <meta name="description" content="Accept direct UPI payments with dynamic QR checkout, instant bank settlement, and real-time webhook verification on Aradhya Pay." />
+  <link rel="icon" type="image/png" href="/assets/aradhya-pay-icon.png" />
   <style>
     :root {
-      --bg: #070b14;
-      --bg-soft: #0d1424;
-      --card: rgba(17, 24, 39, 0.78);
-      --border: rgba(148, 163, 184, 0.14);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --accent-2: #818cf8;
-      --green: #34d399;
+      --bg: #ffffff;
+      --surface: #f8fafc;
+      --ink: #0f172a;
+      --body: #475569;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --brand: #0369a1;
+      --brand-hover: #075985;
+      --brand-soft: #e0f2fe;
+      --success: #059669;
+      --success-soft: #ecfdf5;
     }
     * { box-sizing: border-box; }
     html { scroll-behavior: smooth; }
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
-      background:
-        radial-gradient(900px 450px at 15% -10%, rgba(56, 189, 248, 0.18), transparent 60%),
-        radial-gradient(800px 450px at 85% 0%, rgba(129, 140, 248, 0.16), transparent 60%),
-        var(--bg);
-      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
       line-height: 1.6;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
-    .container { max-width: 1140px; margin: 0 auto; padding: 0 22px; }
+    .container { max-width: 1180px; margin: 0 auto; padding: 0 24px; }
 
-    /* Navbar */
-    header {
+    /* Header & Navbar */
+    .site-header {
       position: sticky;
       top: 0;
-      z-index: 50;
-      backdrop-filter: blur(14px);
-      background: rgba(7, 11, 20, 0.78);
+      z-index: 40;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
-    .nav {
+    .navbar {
+      height: 72px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 68px;
-      gap: 16px;
+      gap: 24px;
     }
     .brand {
-      display: flex;
+      display: inline-flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       font-weight: 700;
       font-size: 1.15rem;
       letter-spacing: -0.02em;
+      color: var(--ink);
     }
-    .brand-icon {
-      width: 34px;
-      height: 34px;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      display: grid;
-      place-items: center;
-      box-shadow: 0 6px 20px rgba(14, 165, 233, 0.35);
+    .brand img {
+      width: 36px;
+      height: 36px;
+      border-radius: 9px;
+      object-fit: cover;
+      display: block;
     }
-    .nav-links {
+    .nav-menu {
       display: flex;
       align-items: center;
-      gap: 26px;
-      font-size: 0.92rem;
-      color: var(--muted);
+      gap: 28px;
+      font-size: 0.94rem;
+      font-weight: 500;
+      color: var(--body);
     }
-    .nav-links a:hover { color: var(--text); }
+    .nav-menu a:hover { color: var(--ink); }
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* Buttons */
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
       padding: 10px 18px;
-      border-radius: 10px;
-      font-weight: 600;
+      border-radius: 8px;
       font-size: 0.92rem;
-      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+      font-weight: 600;
+      line-height: 1.2;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       cursor: pointer;
     }
+    .btn-lg { padding: 13px 22px; font-size: 0.96rem; }
     .btn-primary {
-      background: linear-gradient(135deg, #0ea5e9, #6366f1);
-      color: #fff;
-      box-shadow: 0 10px 26px rgba(14, 165, 233, 0.28);
+      background: var(--brand);
+      color: #ffffff;
+      border: 1px solid var(--brand);
     }
-    .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 14px 32px rgba(14, 165, 233, 0.38); }
-    .btn-ghost {
-      background: rgba(255, 255, 255, 0.04);
+    .btn-primary:hover { background: var(--brand-hover); border-color: var(--brand-hover); }
+    .btn-outline {
+      background: #ffffff;
+      color: var(--ink);
       border: 1px solid var(--border);
-      color: var(--text);
     }
-    .btn-ghost:hover { background: rgba(255, 255, 255, 0.08); }
+    .btn-outline:hover { background: var(--surface); border-color: #cbd5e1; }
+    .btn-text {
+      background: transparent;
+      color: var(--body);
+      padding: 10px 12px;
+    }
+    .btn-text:hover { color: var(--ink); }
 
     /* Hero */
-    .hero {
-      padding: 68px 0 56px;
+    .hero-section {
+      padding: 72px 0 64px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+    }
+    .hero-grid {
       display: grid;
-      grid-template-columns: 1.15fr 0.85fr;
-      gap: 44px;
+      grid-template-columns: 1.12fr 0.88fr;
+      gap: 56px;
       align-items: center;
     }
-    .pill {
+    .eyebrow {
       display: inline-flex;
       align-items: center;
       gap: 8px;
-      padding: 6px 14px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--brand);
+      background: var(--brand-soft);
+      padding: 5px 12px;
       border-radius: 999px;
-      background: rgba(52, 211, 153, 0.1);
-      border: 1px solid rgba(52, 211, 153, 0.28);
-      color: var(--green);
-      font-size: 0.82rem;
-      font-weight: 600;
-      margin-bottom: 18px;
-    }
-    .dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--green);
-      box-shadow: 0 0 10px var(--green);
+      margin-bottom: 20px;
     }
     h1 {
       margin: 0 0 18px;
-      font-size: clamp(2.1rem, 4.2vw, 3.25rem);
-      line-height: 1.12;
+      font-size: clamp(2.15rem, 4vw, 3.1rem);
+      line-height: 1.14;
       letter-spacing: -0.03em;
+      color: var(--ink);
     }
-    .grad {
-      background: linear-gradient(135deg, #38bdf8 0%, #818cf8 55%, #34d399 100%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-    }
-    .hero-sub {
-      color: var(--muted);
-      font-size: 1.06rem;
+    .hero-lead {
       margin: 0 0 28px;
+      font-size: 1.08rem;
+      color: var(--body);
       max-width: 540px;
     }
-    .hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 30px; }
-    .upi-apps {
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-bottom: 28px;
+    }
+    .upi-strip {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       gap: 10px;
-      font-size: 0.82rem;
+      font-size: 0.84rem;
       color: var(--muted);
     }
-    .app-chip {
-      padding: 5px 11px;
-      border-radius: 8px;
-      background: rgba(255, 255, 255, 0.04);
+    .upi-tag {
+      padding: 4px 10px;
       border: 1px solid var(--border);
-      color: #cbd5e1;
+      border-radius: 6px;
+      background: #ffffff;
+      color: var(--body);
       font-weight: 500;
     }
 
-    /* Checkout Mockup Card */
-    .mockup {
-      background: linear-gradient(180deg, rgba(17, 24, 39, 0.95), rgba(11, 17, 32, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.25);
-      border-radius: 20px;
+    /* Checkout Card Preview */
+    .checkout-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
       padding: 24px;
-      box-shadow: 0 30px 70px rgba(0, 0, 0, 0.55);
-      position: relative;
+      box-shadow: 0 20px 45px -15px rgba(15, 23, 42, 0.12);
+      max-width: 400px;
+      margin-left: auto;
+      width: 100%;
     }
-    .mockup-head {
+    .cc-top {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       padding-bottom: 16px;
       border-bottom: 1px solid var(--border);
-      margin-bottom: 18px;
+      margin-bottom: 20px;
     }
-    .mockup-merchant { font-weight: 700; font-size: 1rem; }
-    .mockup-amt { font-size: 1.35rem; font-weight: 800; color: var(--accent); }
-    .qr-box {
-      background: #fff;
-      border-radius: 14px;
-      padding: 18px;
-      width: 176px;
-      height: 176px;
-      margin: 0 auto 16px;
+    .cc-merchant {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .cc-merchant img { width: 32px; height: 32px; border-radius: 8px; }
+    .cc-name { font-weight: 700; font-size: 0.96rem; line-height: 1.2; }
+    .cc-order { font-size: 0.78rem; color: var(--muted); }
+    .cc-amount { font-size: 1.35rem; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+    .cc-qr {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
       display: grid;
       place-items: center;
+      margin-bottom: 16px;
     }
-    .mockup-note {
+    .cc-qr-inner {
+      background: #ffffff;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    .cc-caption {
       text-align: center;
       font-size: 0.84rem;
       color: var(--muted);
       margin-bottom: 14px;
     }
-    .mockup-status {
+    .cc-status {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 10px;
-      border-radius: 10px;
-      background: rgba(56, 189, 248, 0.1);
-      border: 1px solid rgba(56, 189, 248, 0.22);
-      color: #7dd3fc;
-      font-size: 0.85rem;
+      padding: 9px 12px;
+      border-radius: 8px;
+      background: var(--success-soft);
+      color: var(--success);
+      font-size: 0.84rem;
       font-weight: 600;
     }
+    .status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success); }
 
-    /* Stats */
-    .stats {
+    /* Metrics Band */
+    .metrics-band {
+      border-bottom: 1px solid var(--border);
+      background: #ffffff;
+    }
+    .metrics-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      margin: 12px 0 64px;
     }
-    .stat {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 20px;
-      text-align: center;
+    .metric {
+      padding: 28px 20px;
+      border-right: 1px solid var(--border);
     }
-    .stat-val { font-size: 1.6rem; font-weight: 800; color: var(--text); }
-    .stat-lbl { font-size: 0.84rem; color: var(--muted); margin-top: 4px; }
+    .metric:last-child { border-right: none; }
+    .metric-val { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .metric-lbl { font-size: 0.86rem; color: var(--muted); margin-top: 2px; }
 
     /* Sections */
-    section { padding: 48px 0; }
-    .sec-head { text-align: center; max-width: 640px; margin: 0 auto 38px; }
-    .sec-head h2 { margin: 0 0 10px; font-size: 1.9rem; letter-spacing: -0.02em; }
-    .sec-head p { margin: 0; color: var(--muted); }
+    .section { padding: 72px 0; }
+    .section-soft { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .section-head { max-width: 620px; margin-bottom: 40px; }
+    .section-head h2 {
+      margin: 0 0 10px;
+      font-size: clamp(1.6rem, 3vw, 2.05rem);
+      letter-spacing: -0.025em;
+      line-height: 1.2;
+    }
+    .section-head p { margin: 0; color: var(--body); font-size: 1.02rem; }
 
-    .grid-3 {
+    .features-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
       gap: 20px;
     }
-    .card {
-      background: var(--card);
+    .feature-card {
+      background: #ffffff;
       border: 1px solid var(--border);
-      border-radius: 16px;
+      border-radius: 12px;
       padding: 24px;
-      transition: border-color 0.2s ease, transform 0.2s ease;
     }
-    .card:hover { border-color: rgba(56, 189, 248, 0.35); transform: translateY(-2px); }
-    .icon-box {
-      width: 42px;
-      height: 42px;
-      border-radius: 11px;
-      background: rgba(56, 189, 248, 0.12);
-      color: var(--accent);
+    .feature-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 9px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--brand);
       display: grid;
       place-items: center;
       margin-bottom: 14px;
     }
-    .card h3 { margin: 0 0 8px; font-size: 1.06rem; }
-    .card p { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .feature-card h3 { margin: 0 0 8px; font-size: 1.04rem; font-weight: 700; }
+    .feature-card p { margin: 0; font-size: 0.92rem; color: var(--body); }
 
-    .step-num {
-      display: inline-block;
-      font-size: 0.78rem;
-      font-weight: 700;
-      color: var(--accent);
-      background: rgba(56, 189, 248, 0.12);
-      padding: 4px 10px;
-      border-radius: 999px;
-      margin-bottom: 12px;
+    /* Pricing */
+    .pricing-box {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px;
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 36px;
+      align-items: center;
     }
-    code {
-      background: rgba(255, 255, 255, 0.07);
-      padding: 2px 6px;
-      border-radius: 6px;
-      font-size: 0.84rem;
-      color: #bae6fd;
+    .price-figure {
+      font-size: 2.3rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+      margin: 8px 0 12px;
     }
+    .check-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .check-list li {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.94rem;
+      color: var(--body);
+    }
+
+    /* Developers */
+    .dev-grid {
+      display: grid;
+      grid-template-columns: 0.95fr 1.05fr;
+      gap: 36px;
+      align-items: center;
+    }
+    .code-panel {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 12px;
+      padding: 22px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.82rem;
+      line-height: 1.6;
+      overflow-x: auto;
+      border: 1px solid #1e293b;
+    }
+    .code-muted { color: #94a3b8; }
+    .code-accent { color: #38bdf8; }
 
     /* Footer */
-    footer {
+    .site-footer {
+      background: #ffffff;
       border-top: 1px solid var(--border);
-      padding: 28px 0;
-      margin-top: 36px;
-      color: var(--muted);
-      font-size: 0.88rem;
+      padding: 56px 0 32px;
+      color: var(--body);
+      font-size: 0.9rem;
     }
-    .foot {
+    .footer-grid {
+      display: grid;
+      grid-template-columns: 1.6fr 1fr 1fr 1fr;
+      gap: 36px;
+      padding-bottom: 40px;
+      border-bottom: 1px solid var(--border);
+    }
+    .footer-col h4 {
+      margin: 0 0 14px;
+      font-size: 0.86rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink);
+    }
+    .footer-col ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+    .footer-col a:hover { color: var(--brand); }
+    .footer-bottom {
+      padding-top: 24px;
       display: flex;
       flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 14px;
+      gap: 12px;
+      font-size: 0.84rem;
+      color: var(--muted);
     }
-    .foot-links { display: flex; gap: 20px; }
-    .foot-links a:hover { color: var(--text); }
 
-    @media (max-width: 900px) {
-      .hero { grid-template-columns: 1fr; padding-top: 40px; }
-      .stats { grid-template-columns: repeat(2, 1fr); }
-      .grid-3 { grid-template-columns: 1fr; }
-      .nav-links { display: none; }
+    @media (max-width: 960px) {
+      .hero-grid, .pricing-box, .dev-grid { grid-template-columns: 1fr; }
+      .checkout-card { margin: 0 auto; }
+      .features-grid { grid-template-columns: repeat(2, 1fr); }
+      .metrics-grid { grid-template-columns: repeat(2, 1fr); }
+      .metric:nth-child(2) { border-right: none; }
+      .footer-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 640px) {
+      .nav-menu { display: none; }
+      .features-grid, .metrics-grid, .footer-grid { grid-template-columns: 1fr; }
+      .metric { border-right: none; border-bottom: 1px solid var(--border); }
+      .metric:last-child { border-bottom: none; }
     }
   </style>
 </head>
 <body>
-  <header>
-    <div class="container nav">
+  <header class="site-header">
+    <div class="container navbar">
       <a class="brand" href="/">
-        <span class="brand-icon">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-          </svg>
-        </span>
+        <img src="/assets/aradhya-pay-icon.png" alt="Aradhya Pay" width="36" height="36" />
         <span>Aradhya Pay</span>
       </a>
-      <nav class="nav-links">
-        <a href="#features">Features</a>
-        <a href="#how-it-works">How It Works</a>
-        <a href="/merchant">Merchant Login</a>
-        <a href="/admin">Admin</a>
+      <nav class="nav-menu" aria-label="Primary">
+        <a href="#capabilities">Capabilities</a>
+        <a href="#pricing">Pricing</a>
+        <a href="#developers">Developers</a>
+        <a href="/health">Status</a>
       </nav>
-      <a class="btn btn-primary" href="/register">Create Merchant ID →</a>
+      <div class="nav-actions">
+        <a class="btn btn-text" href="/merchant">Merchant Login</a>
+        <a class="btn btn-primary" href="/register">Create Account</a>
+      </div>
     </div>
   </header>
 
-  <main class="container">
-    <section class="hero">
-      <div>
-        <div class="pill"><span class="dot"></span> Gateway Online · 0% Transaction Fee</div>
-        <h1>Accept Instant <span class="grad">UPI Payments</span> Direct to Your Bank</h1>
-        <p class="hero-sub">
-          Aradhya Pay is your self-hosted UPI payment gateway with dynamic QR checkout, instant payment verification, real-time webhooks, and zero middleman commission.
-        </p>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="/register">Create Merchant ID (Free)</a>
-          <a class="btn btn-ghost" href="/merchant">Merchant Login</a>
-        </div>
-        <div class="upi-apps">
-          <span>Works with all UPI apps:</span>
-          <span class="app-chip">Google Pay</span>
-          <span class="app-chip">PhonePe</span>
-          <span class="app-chip">Paytm</span>
-          <span class="app-chip">BHIM</span>
-        </div>
-      </div>
-
-      <div class="mockup" aria-label="Aradhya Pay Checkout Preview">
-        <div class="mockup-head">
-          <div>
-            <div class="mockup-merchant">Aradhya Pay Checkout</div>
-            <div style="font-size:0.8rem;color:var(--muted);">upi.aradhyaerp.in</div>
+  <main>
+    <section class="hero-section">
+      <div class="container hero-grid">
+        <div>
+          <div class="eyebrow">UPI Payment Infrastructure</div>
+          <h1>Accept direct UPI payments with instant bank settlement.</h1>
+          <p class="hero-lead">
+            Aradhya Pay provides a dedicated UPI checkout, dynamic QR generation, and real-time webhook verification—settling customer payments directly into your bank account.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary btn-lg" href="/register">Create Merchant Account</a>
+            <a class="btn btn-outline btn-lg" href="/merchant">Sign in to Dashboard</a>
           </div>
-          <div class="mockup-amt">₹499.00</div>
+          <div class="upi-strip">
+            <span>Supported UPI apps:</span>
+            <span class="upi-tag">Google Pay</span>
+            <span class="upi-tag">PhonePe</span>
+            <span class="upi-tag">Paytm</span>
+            <span class="upi-tag">BHIM</span>
+          </div>
         </div>
-        <div class="qr-box">
-          <svg width="136" height="136" viewBox="0 0 36 36" fill="#0f172a">
-            <rect x="2" y="2" width="10" height="10" rx="1.5"/>
-            <rect x="4" y="4" width="6" height="6" fill="#fff"/>
-            <rect x="5.5" y="5.5" width="3" height="3"/>
-            <rect x="24" y="2" width="10" height="10" rx="1.5"/>
-            <rect x="26" y="4" width="6" height="6" fill="#fff"/>
-            <rect x="27.5" y="5.5" width="3" height="3"/>
-            <rect x="2" y="24" width="10" height="10" rx="1.5"/>
-            <rect x="4" y="26" width="6" height="6" fill="#fff"/>
-            <rect x="5.5" y="27.5" width="3" height="3"/>
-            <rect x="15" y="3" width="3" height="3"/><rect x="19" y="5" width="3" height="3"/>
-            <rect x="15" y="9" width="6" height="3"/><rect x="3" y="15" width="3" height="6"/>
-            <rect x="9" y="15" width="3" height="3"/><rect x="15" y="15" width="6" height="6" fill="#0284c7"/>
-            <rect x="24" y="15" width="3" height="6"/><rect x="30" y="15" width="4" height="3"/>
-            <rect x="15" y="24" width="3" height="3"/><rect x="21" y="24" width="6" height="3"/>
-            <rect x="24" y="30" width="4" height="4"/><rect x="30" y="27" width="4" height="7"/>
-            <rect x="15" y="30" width="6" height="4"/>
-          </svg>
+
+        <div class="checkout-card" aria-label="Sample Aradhya Pay Checkout">
+          <div class="cc-top">
+            <div class="cc-merchant">
+              <img src="/assets/aradhya-pay-icon.png" alt="Aradhya Pay" width="32" height="32" />
+              <div>
+                <div class="cc-name">Aradhya Pay</div>
+                <div class="cc-order">Order #ARP-8492</div>
+              </div>
+            </div>
+            <div class="cc-amount">₹1,499.00</div>
+          </div>
+          <div class="cc-qr">
+            <div class="cc-qr-inner">
+              <svg width="136" height="136" viewBox="0 0 36 36" fill="#0f172a" aria-hidden="true">
+                <rect x="2" y="2" width="10" height="10" rx="1.2"/>
+                <rect x="4" y="4" width="6" height="6" fill="#fff"/>
+                <rect x="5.5" y="5.5" width="3" height="3"/>
+                <rect x="24" y="2" width="10" height="10" rx="1.2"/>
+                <rect x="26" y="4" width="6" height="6" fill="#fff"/>
+                <rect x="27.5" y="5.5" width="3" height="3"/>
+                <rect x="2" y="24" width="10" height="10" rx="1.2"/>
+                <rect x="4" y="26" width="6" height="6" fill="#fff"/>
+                <rect x="5.5" y="27.5" width="3" height="3"/>
+                <rect x="15" y="3" width="3" height="3"/><rect x="19" y="5" width="3" height="3"/>
+                <rect x="15" y="9" width="6" height="3"/><rect x="3" y="15" width="3" height="6"/>
+                <rect x="9" y="15" width="3" height="3"/><rect x="15" y="15" width="6" height="6" fill="#0369a1"/>
+                <rect x="24" y="15" width="3" height="6"/><rect x="30" y="15" width="4" height="3"/>
+                <rect x="15" y="24" width="3" height="3"/><rect x="21" y="24" width="6" height="3"/>
+                <rect x="24" y="30" width="4" height="4"/><rect x="30" y="27" width="4" height="7"/>
+                <rect x="15" y="30" width="6" height="4"/>
+              </svg>
+            </div>
+          </div>
+          <div class="cc-caption">Scan with any UPI app to complete payment</div>
+          <div class="cc-status"><span class="status-dot"></span> Direct-to-bank UPI settlement</div>
         </div>
-        <div class="mockup-note">Scan with any UPI app or tap Pay Now on mobile</div>
-        <div class="mockup-status">⚡ Instant Direct-to-Bank Settlement</div>
       </div>
     </section>
 
-    <div class="stats">
-      <div class="stat">
-        <div class="stat-val">0%</div>
-        <div class="stat-lbl">Transaction / MDR Fee</div>
-      </div>
-      <div class="stat">
-        <div class="stat-val">&lt; 2s</div>
-        <div class="stat-lbl">Real-Time Verification</div>
-      </div>
-      <div class="stat">
-        <div class="stat-val">100%</div>
-        <div class="stat-lbl">Direct Bank Settlement</div>
-      </div>
-      <div class="stat">
-        <div class="stat-val">24/7</div>
-        <div class="stat-lbl">Automated Monitoring</div>
+    <div class="metrics-band">
+      <div class="container metrics-grid">
+        <div class="metric">
+          <div class="metric-val">Direct</div>
+          <div class="metric-lbl">Bank account settlement</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">Dynamic QR</div>
+          <div class="metric-lbl">Amount-locked per session</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">Real-Time</div>
+          <div class="metric-lbl">SSE status &amp; HMAC webhooks</div>
+        </div>
+        <div class="metric">
+          <div class="metric-val">99.9%</div>
+          <div class="metric-lbl">Gateway availability</div>
+        </div>
       </div>
     </div>
 
-    <section id="features">
-      <div class="sec-head">
-        <h2>Built for Fast, Reliable UPI Collection</h2>
-        <p>Everything you need to collect, verify, and reconcile UPI payments on your own domain.</p>
-      </div>
-      <div class="grid-3">
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h7v7h-7z"/></svg>
-          </div>
-          <h3>Dynamic QR &amp; Intent Links</h3>
-          <p>Generate unique amount-locked UPI QR codes and deep links for every order to prevent tampering.</p>
+    <section id="capabilities" class="section">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built for reliable business collections</h2>
+          <p>Everything merchants need to generate payment links, verify UTRs, and reconcile transactions.</p>
         </div>
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <div class="features-grid">
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h7v7h-7z"/></svg>
+            </div>
+            <h3>Dynamic QR &amp; Intent Links</h3>
+            <p>Each checkout session generates an amount-locked UPI QR and deep link to prevent amount tampering.</p>
           </div>
-          <h3>Zero Middleman Fees</h3>
-          <p>Funds settle directly into your linked bank account via UPI without third-party gateway cuts.</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            </div>
+            <h3>UTR &amp; Replay Protection</h3>
+            <p>Duplicate UTR references are blocked automatically with server-side validation and audit trails.</p>
           </div>
-          <h3>Live SSE &amp; Webhooks</h3>
-          <p>Instant checkout status updates via Server-Sent Events and signed HMAC webhooks to your backend.</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+            </div>
+            <h3>Live Webhooks &amp; SSE</h3>
+            <p>Receive instant payment status updates on your checkout page and signed HMAC webhooks on your backend.</p>
           </div>
-          <h3>UTR &amp; Anti-Replay Security</h3>
-          <p>Automatic duplicate-UTR blocking, signed sessions, and encrypted credential storage out of the box.</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+            </div>
+            <h3>Self-Service Merchant Portal</h3>
+            <p>Merchants can register, configure their own UPI ID, create payment links, and track net settlements.</p>
           </div>
-          <h3>Merchant Admin Hub</h3>
-          <p>Manage transactions, review UTRs, download reports, and configure branding from one dashboard.</p>
-        </div>
-        <div class="card">
-          <div class="icon-box">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 0 0 3-3V8a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v8a3 3 0 0 0 3 3z"/></svg>
+            </div>
+            <h3>Custom Counter QR Stand</h3>
+            <p>Print custom branded UPI standees or run a live digital soundbox display for in-store collections.</p>
           </div>
-          <h3>Simple REST API &amp; SDK</h3>
-          <p>Drop-in checkout modal (<code>/youpi.js</code>) and clean REST APIs ready for any web or mobile app.</p>
+          <div class="feature-card">
+            <div class="feature-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <h3>Clean REST API</h3>
+            <p>Create sessions and query payment status in minutes from any Node.js, PHP, Python, or ERP backend.</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section id="how-it-works">
-      <div class="sec-head">
-        <h2>How Aradhya Pay Works</h2>
-        <p>Start accepting payments in three simple steps.</p>
+    <section id="pricing" class="section section-soft">
+      <div class="container">
+        <div class="pricing-box">
+          <div>
+            <div class="eyebrow" style="margin-bottom:12px;">Transparent Pricing</div>
+            <h2 style="margin:0 0 8px;font-size:1.75rem;letter-spacing:-0.02em;">Simple per-transaction platform fee</h2>
+            <div class="price-figure" id="livePriceText">1.5% + ₹0.00</div>
+            <p style="margin:0 0 22px;color:var(--body);">
+              No setup fees, no annual maintenance charges, and no hidden deductions. You pay only on successful transactions.
+            </p>
+            <a class="btn btn-primary btn-lg" href="/register">Create Your Merchant ID</a>
+          </div>
+          <ul class="check-list">
+            <li><span style="color:var(--success);font-weight:700;">✓</span> Instant merchant onboarding &amp; API credentials</li>
+            <li><span style="color:var(--success);font-weight:700;">✓</span> Direct settlement to your linked UPI bank account</li>
+            <li><span style="color:var(--success);font-weight:700;">✓</span> Real-time transaction ledger &amp; net payout breakdown</li>
+            <li><span style="color:var(--success);font-weight:700;">✓</span> Custom enterprise rates available for high-volume merchants</li>
+          </ul>
+        </div>
       </div>
-      <div class="grid-3">
-        <div class="card">
-          <span class="step-num">STEP 01</span>
-          <h3>Create Payment Session</h3>
-          <p>Call <code>POST /api/v1/payments</code> from your store or ERP to get a secure checkout link.</p>
+    </section>
+
+    <section id="developers" class="section">
+      <div class="container dev-grid">
+        <div>
+          <div class="eyebrow" style="margin-bottom:12px;">For Developers</div>
+          <h2 style="margin:0 0 12px;font-size:1.85rem;letter-spacing:-0.02em;">Integrate in under 5 minutes</h2>
+          <p style="margin:0 0 20px;color:var(--body);">
+            Create a payment session with a single authenticated POST request and redirect customers to the returned checkout URL.
+          </p>
+          <a class="btn btn-outline" href="/register">Get Your API Key</a>
         </div>
-        <div class="card">
-          <span class="step-num">STEP 02</span>
-          <h3>Customer Pays via UPI</h3>
-          <p>Your customer scans the dynamic QR or taps to pay using Google Pay, PhonePe, Paytm, or BHIM.</p>
-        </div>
-        <div class="card">
-          <span class="step-num">STEP 03</span>
-          <h3>Instant Confirmation</h3>
-          <p>Aradhya Pay verifies the payment and fires your webhook immediately so orders fulfil automatically.</p>
-        </div>
+        <pre class="code-panel"><span class="code-muted"># Create a UPI checkout session</span>
+curl -X POST https://upi.aradhyaerp.in/api/v1/payments \
+  -H <span class="code-accent">"Content-Type: application/json"</span> \
+  -H <span class="code-accent">"X-Merchant-Id: YOUR_MERCHANT_ID"</span> \
+  -H <span class="code-accent">"X-Merchant-Key: YOUR_API_KEY"</span> \
+  -d <span class="code-accent">'{"orderId":"ORD-1001","amount":499,"currency":"INR"}'</span></pre>
       </div>
     </section>
   </main>
 
-  <footer>
-    <div class="container foot">
-      <div>© 2026 <strong>Aradhya Pay</strong> · Self-Hosted UPI Gateway (<code>upi.aradhyaerp.in</code>)</div>
-      <div class="foot-links">
-        <a href="/register">Merchant Signup</a>
-        <a href="/merchant">Merchant Login</a>
-        <a href="/admin">Super Admin</a>
-        <a href="/health">Health Status</a>
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand" href="/" style="margin-bottom:12px;">
+            <img src="/assets/aradhya-pay-icon.png" alt="Aradhya Pay" width="32" height="32" />
+            <span>Aradhya Pay</span>
+          </a>
+          <p style="margin:0;max-width:280px;color:var(--muted);font-size:0.88rem;">
+            Self-hosted UPI payment gateway infrastructure for Indian businesses and ERP platforms.
+          </p>
+        </div>
+        <div class="footer-col">
+          <h4>Product</h4>
+          <ul>
+            <li><a href="/register">Merchant Signup</a></li>
+            <li><a href="/merchant">Merchant Login</a></li>
+            <li><a href="#pricing">Pricing</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Platform</h4>
+          <ul>
+            <li><a href="#capabilities">Capabilities</a></li>
+            <li><a href="#developers">API Reference</a></li>
+            <li><a href="/health">System Health</a></li>
+          </ul>
+        </div>
+        <div class="footer-col">
+          <h4>Operations</h4>
+          <ul>
+            <li><a href="/admin">Admin Console</a></li>
+            <li><a href="/admin/charges">Charges &amp; Merchants</a></li>
+            <li><a href="/stand">QR Counter Stand</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <div>© 2026 Aradhya Pay. All rights reserved.</div>
+        <div>upi.aradhyaerp.in</div>
       </div>
     </div>
   </footer>
+
+  <script>
+    fetch('/api/public/charges')
+      .then(r => r.ok ? r.json() : null)
+      .then(d => {
+        if (!d) return;
+        const flat = Number(d.flatFeeInr || 0).toFixed(2);
+        const el = document.getElementById('livePriceText');
+        if (el) el.textContent = `${d.feePercent}% + ₹${flat}`;
+      })
+      .catch(() => {});
+  </script>
 </body>
 </html>

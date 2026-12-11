@@ -91,12 +91,19 @@ const handleMerchantPortal = createMerchantPortalHandler({
 });
 
 const landingHtml = fs.readFileSync(path.join(__dirname, 'landing.html'), 'utf8');
+const brandIconPath = path.join(__dirname, 'aradhya-pay-icon.png');
+const brandIconBuf = fs.existsSync(brandIconPath) ? fs.readFileSync(brandIconPath) : null;
 
 // IMPORTANT: LiteSpeed lsnode.js intercepts the single .listen() call in the process.
 const gateway = http.createServer(async (req, res) => {
   try {
     const rawUrl = req.url || '/';
     const pathname = rawUrl.split('?')[0];
+
+    if (pathname === '/assets/aradhya-pay-icon.png' && req.method === 'GET' && brandIconBuf) {
+      res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      return res.end(brandIconBuf);
+    }
 
     if (pathname === '/' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
