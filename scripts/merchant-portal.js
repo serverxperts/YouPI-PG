@@ -97,7 +97,8 @@ function isAdminAuthorized(req) {
 }
 
 export function initMerchantPortalSchema(db) {
-  db.exec(`
+  const rawDb = db.db || db;
+  rawDb.exec(`
     CREATE TABLE IF NOT EXISTS platform_settings (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -126,12 +127,13 @@ export function initMerchantPortalSchema(db) {
     ['default_flat_fee_paise', '0'],
     ['auto_approve_merchants', 'true']
   ];
-  const stmt = db.prepare('INSERT OR IGNORE INTO platform_settings (key, value) VALUES (?, ?)');
+  const stmt = rawDb.prepare('INSERT OR IGNORE INTO platform_settings (key, value) VALUES (?, ?)');
   for (const [k, v] of defaults) stmt.run(k, v);
 }
 
 export function getPlatformChargeConfig(db) {
-  const rows = db.prepare('SELECT key, value FROM platform_settings').all();
+  const rawDb = db.db || db;
+  const rows = rawDb.prepare('SELECT key, value FROM platform_settings').all();
   const map = Object.fromEntries(rows.map((r) => [r.key, r.value]));
   return {
     defaultFeePercent: Number(map.default_fee_percent ?? 1.5),
@@ -154,7 +156,8 @@ export function computeChargePaise(amountPaise, feePercent, flatFeePaise) {
 }
 
 export function createMerchantPortalHandler({ db, paymentRawServer, brandName, singleOrigin }) {
-  initMerchantPortalSchema(db);
+  const rawDb = db.db || db;
+  initMerchantPortalSchema(rawDb);
   const portalHtml = fs.readFileSync(path.join(__dirname, 'merchant-portal.html'), 'utf8');
   const chargesAdminHtml = fs.readFileSync(path.join(__dirname, 'admin-charges.html'), 'utf8');
 
@@ -162,7 +165,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
     const cookies = parseCookies(req);
     const session = verifySession(cookies[COOKIE_NAME]);
     if (!session?.accountId) return null;
-    return db.prepare('SELECT * FROM merchant_accounts WHERE id = ?').get(session.accountId) || null;
+    return rawDb.prepare('SELECT * FROM merchant_accounts WHERE id = ?').get(session.accountId) || null;
   }
 
   return async function handleMerchantPortal(req, res, pathname) {
@@ -220,7 +223,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         return true;
       }
 
-      const existing = db.prepare('SELECT id FROM merchant_accounts WHERE email = ?').get(email);
+      const existing = rawDb.prepare('SELECT id FROM merchant_accounts WHERE email = ?').get(email);
       if (existing) {
         json(res, 409, { error: 'Email is already registered. Please login.' });
         return true;
@@ -242,25 +245,29 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         customDomain: singleOrigin
       });
 
-      const tx = db.transaction(() => {
-        db.prepare(`
+      rawDb.exec('BEGIN');
+      try {
+        rawDb.prepare(`
           INSERT INTO merchants (id, business_name, slug, contact_email, contact_phone, webhook_url, webhook_secret, api_key_hash, branding)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(merchantId, businessName, slug, email, mobile, null, webhookSecret, apiKeyHash, branding);
 
         if (upiId) {
-          db.prepare(`
+          rawDb.prepare(`
             INSERT INTO payment_receiving_accounts (id, merchant_id, upi_id, payee_name, is_merchant_enabled, is_active, is_slot_busy)
             VALUES (?, ?, ?, ?, 1, 1, 0)
           `).run(crypto.randomUUID(), merchantId, upiId, businessName);
         }
 
-        db.prepare(`
+        rawDb.prepare(`
           INSERT INTO merchant_accounts (id, merchant_id, owner_name, business_name, email, mobile, password_hash, api_key, status, upi_id)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).run(accountId, merchantId, ownerName, businessName, email, mobile, hashPassword(password), apiKey, status, upiId || null);
-      });
-      tx();
+        rawDb.exec('COMMIT');
+      } catch (txErr) {
+        try { rawDb.exec('ROLLBACK'); } catch {}
+        throw txErr;
+      }
 
       const token = signSession({ accountId, merchantId, exp: Date.now() + 7 * 24 * 3600 * 1000 });
       json(
@@ -277,7 +284,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       const body = await readJsonBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const password = String(body.password || '');
-      const acc = db.prepare('SELECT * FROM merchant_accounts WHERE email = ?').get(email);
+      const acc = rawDb.prepare('SELECT * FROM merchant_accounts WHERE email = ?').get(email);
       if (!acc || !verifyPassword(password, acc.password_hash)) {
         json(res, 401, { error: 'Invalid email or password.' });
         return true;
@@ -309,9 +316,9 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       const feePercent = acc.fee_percent !== null && acc.fee_percent !== undefined ? Number(acc.fee_percent) : cfg.defaultFeePercent;
       const flatFeePaise = acc.flat_fee_paise !== null && acc.flat_fee_paise !== undefined ? Number(acc.flat_fee_paise) : cfg.defaultFlatFeePaise;
 
-      const merchantRow = db.prepare('SELECT webhook_url, webhook_secret FROM merchants WHERE id = ?').get(acc.merchant_id);
-      const upiRow = db.prepare('SELECT upi_id, payee_name FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
-      const txRows = db.prepare(`
+      const merchantRow = rawDb.prepare('SELECT webhook_url, webhook_secret FROM merchants WHERE id = ?').get(acc.merchant_id);
+      const upiRow = rawDb.prepare('SELECT upi_id, payee_name FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
+      const txRows = rawDb.prepare(`
         SELECT id, order_id, amount_paise, status, utr, customer_name, customer_mobile, created_at
         FROM payment_sessions
         WHERE merchant_id = ?
@@ -396,21 +403,21 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         }
       }
 
-      db.prepare('UPDATE merchants SET webhook_url = ?, updated_at = datetime(\'now\') WHERE id = ?')
+      rawDb.prepare('UPDATE merchants SET webhook_url = ?, updated_at = datetime(\'now\') WHERE id = ?')
         .run(webhookUrl || null, acc.merchant_id);
 
       if (upiId) {
-        const existingUpi = db.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1').get(acc.merchant_id);
+        const existingUpi = rawDb.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1').get(acc.merchant_id);
         if (existingUpi) {
-          db.prepare('UPDATE payment_receiving_accounts SET upi_id = ?, payee_name = ?, updated_at = datetime(\'now\') WHERE id = ?')
+          rawDb.prepare('UPDATE payment_receiving_accounts SET upi_id = ?, payee_name = ?, updated_at = datetime(\'now\') WHERE id = ?')
             .run(upiId, payeeName, existingUpi.id);
         } else {
-          db.prepare(`
+          rawDb.prepare(`
             INSERT INTO payment_receiving_accounts (id, merchant_id, upi_id, payee_name, is_merchant_enabled, is_active, is_slot_busy)
             VALUES (?, ?, ?, ?, 1, 1, 0)
           `).run(crypto.randomUUID(), acc.merchant_id, upiId, payeeName);
         }
-        db.prepare('UPDATE merchant_accounts SET upi_id = ?, updated_at = datetime(\'now\') WHERE id = ?').run(upiId, acc.id);
+        rawDb.prepare('UPDATE merchant_accounts SET upi_id = ?, updated_at = datetime(\'now\') WHERE id = ?').run(upiId, acc.id);
       }
 
       json(res, 200, { success: true });
@@ -502,11 +509,11 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
         return true;
       }
       const config = getPlatformChargeConfig(db);
-      const accounts = db.prepare('SELECT * FROM merchant_accounts ORDER BY created_at DESC').all();
+      const accounts = rawDb.prepare('SELECT * FROM merchant_accounts ORDER BY created_at DESC').all();
       const merchants = accounts.map((a) => {
         const feePercent = a.fee_percent !== null && a.fee_percent !== undefined ? Number(a.fee_percent) : config.defaultFeePercent;
         const flatFeePaise = a.flat_fee_paise !== null && a.flat_fee_paise !== undefined ? Number(a.flat_fee_paise) : config.defaultFlatFeePaise;
-        const paidRows = db.prepare(`
+        const paidRows = rawDb.prepare(`
           SELECT amount_paise FROM payment_sessions
           WHERE merchant_id = ? AND status IN ('PAID', 'COMPLETED', 'VERIFIED')
         `).all(a.merchant_id);
@@ -549,7 +556,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
       const body = await readJsonBody(req);
 
       if (body.merchantId) {
-        const acc = db.prepare('SELECT * FROM merchant_accounts WHERE merchant_id = ?').get(body.merchantId);
+        const acc = rawDb.prepare('SELECT * FROM merchant_accounts WHERE merchant_id = ?').get(body.merchantId);
         if (!acc) {
           json(res, 404, { error: 'Merchant not found' });
           return true;
@@ -561,7 +568,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
           ? null
           : Math.max(0, Math.round(Number(body.customFlatFeeInr) * 100));
         const status = body.status ? String(body.status).toUpperCase() : acc.status;
-        db.prepare(`
+        rawDb.prepare(`
           UPDATE merchant_accounts
           SET fee_percent = ?, flat_fee_paise = ?, status = ?, updated_at = datetime('now')
           WHERE merchant_id = ?
@@ -572,16 +579,16 @@ export function createMerchantPortalHandler({ db, paymentRawServer, brandName, s
 
       if (body.defaultFeePercent !== undefined) {
         const val = Math.max(0, Math.min(50, Number(body.defaultFeePercent)));
-        db.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
+        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
           .run('default_fee_percent', String(val));
       }
       if (body.defaultFlatFeeInr !== undefined) {
         const paise = Math.max(0, Math.round(Number(body.defaultFlatFeeInr) * 100));
-        db.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
+        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
           .run('default_flat_fee_paise', String(paise));
       }
       if (body.autoApproveMerchants !== undefined) {
-        db.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
+        rawDb.prepare('INSERT OR REPLACE INTO platform_settings (key, value, updated_at) VALUES (?, ?, datetime(\'now\'))')
           .run('auto_approve_merchants', body.autoApproveMerchants ? 'true' : 'false');
       }
 

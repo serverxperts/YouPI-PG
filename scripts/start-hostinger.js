@@ -50,16 +50,16 @@ const PUBLIC_PORT = Number(process.env.PORT || 3000);
 
 // Initialize shared SQLite DB with WAL mode + busy_timeout for multi-worker safety
 const db = getDatabase();
+const rawDb = db.db || db;
 try {
-  db.pragma('journal_mode = WAL');
-  db.pragma('busy_timeout = 5000');
+  rawDb.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
 } catch {}
 ensureDatabaseInitialized(db);
 runMigrations(db);
 
 // Ensure default merchant uses Aradhya Pay branding and has no demo localhost webhook URL
 try {
-  const row = db.prepare('SELECT id, business_name, webhook_url, branding FROM merchants LIMIT 1').get();
+  const row = rawDb.prepare('SELECT id, business_name, webhook_url, branding FROM merchants LIMIT 1').get();
   if (row) {
     let branding = {};
     try { branding = row.branding ? JSON.parse(row.branding) : {}; } catch {}
@@ -73,7 +73,7 @@ try {
       ? ''
       : row.webhook_url;
     if (changed || nextBusinessName !== row.business_name || nextWebhookUrl !== row.webhook_url) {
-      db.prepare('UPDATE merchants SET business_name = ?, webhook_url = ?, branding = ? WHERE id = ?')
+      rawDb.prepare('UPDATE merchants SET business_name = ?, webhook_url = ?, branding = ? WHERE id = ?')
         .run(nextBusinessName, nextWebhookUrl, JSON.stringify(branding), row.id);
     }
   }
