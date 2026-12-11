@@ -16,7 +16,7 @@ try {
   }
 } catch {}
 
-// Internal services run on loopback; Hostinger Passenger exposes the single PORT
+// Internal services run on loopback; Hostinger lsnode.js binds to the FIRST .listen() call.
 process.env.YOUPI_MODE = 'localhost';
 process.env.YOUPI_ALLOW_LOCALHOST_MODE = 'true';
 process.env.YOUPI_BIND_HOST = '127.0.0.1';
@@ -29,11 +29,8 @@ const MERCHANT_ADMIN_PORT = Number(process.env.MERCHANT_ADMIN_PORT || 6001);
 const CONTROL_CENTER_PORT = Number(process.env.CONTROL_CENTER_PORT || 8090);
 const PUBLIC_PORT = Number(process.env.PORT || 3000);
 
-console.log('🚀 Starting YOUPI PG V2 — Hostinger Single-Port Gateway...');
-runMigrations();
-const cc = await startControlCenter();
-await cc.processManager.startAll();
-console.log(`[✓] Internal services started (API:${PAYMENT_API_PORT}, Checkout:${CHECKOUT_PORTAL_PORT}, Admin:${MERCHANT_ADMIN_PORT})`);
+let servicesReady = false;
+let cc = null;
 
 function proxyRequest(req, res, targetPort, targetPath) {
   const headers = { ...req.headers, host: `127.0.0.1:${targetPort}` };
@@ -63,6 +60,15 @@ const gateway = http.createServer((req, res) => {
   const rawUrl = req.url || '/';
   const pathname = rawUrl.split('?')[0];
 
+  if (!servicesReady) {
+    if (pathname === '/health') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({ status: 'STARTING', service: 'youpi-pg-hostinger' }));
+    }
+    res.writeHead(503, { 'Content-Type': 'text/plain', 'Retry-After': '5' });
+    return res.end('YouPI-PG services are starting up, please refresh in a few seconds...');
+  }
+
   if (
     pathname === '/health' ||
     pathname.startsWith('/api/') ||
@@ -86,13 +92,24 @@ const gateway = http.createServer((req, res) => {
   return proxyRequest(req, res, CHECKOUT_PORTAL_PORT, rawUrl);
 });
 
-gateway.listen(PUBLIC_PORT, '0.0.0.0', () => {
+// Listen FIRST so LiteSpeed lsnode.js attaches to this gateway server!
+gateway.listen(PUBLIC_PORT, '0.0.0.0', async () => {
   console.log(`🟢 Hostinger Gateway listening on port ${PUBLIC_PORT}`);
+  try {
+    console.log('🚀 Starting YOUPI PG V2 internal services...');
+    runMigrations();
+    cc = await startControlCenter();
+    await cc.processManager.startAll();
+    servicesReady = true;
+    console.log(`[✓] Internal services ready (API:${PAYMENT_API_PORT}, Checkout:${CHECKOUT_PORTAL_PORT}, Admin:${MERCHANT_ADMIN_PORT})`);
+  } catch (err) {
+    console.error('❌ Failed to start internal services:', err);
+  }
 });
 
 const shutdown = async () => {
   gateway.close();
-  await cc.close();
+  if (cc) await cc.close();
   process.exit(0);
 };
 process.on('SIGINT', shutdown);
