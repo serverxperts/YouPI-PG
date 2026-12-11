@@ -448,6 +448,10 @@
       document.getElementById('authMsg').className = 'msg';
     }
 
+    function esc(v) {
+      return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
     function showMsg(id, text, isErr) {
       const el = document.getElementById(id);
       el.textContent = text;
@@ -591,12 +595,12 @@
       } else {
         tb.innerHTML = d.transactions.map(t => `
           <tr>
-            <td><code style="font-size:0.8rem;color:#7dd3fc;">${t.orderId || t.id}</code></td>
-            <td>${t.customerName}</td>
+            <td><code style="font-size:0.8rem;color:#7dd3fc;">${esc(t.orderId || t.id)}</code></td>
+            <td>${esc(t.customerName)}</td>
             <td style="font-weight:600;">₹${t.amountInr.toFixed(2)}</td>
-            <td><span class="badge ${t.status === 'PAID' || t.status === 'COMPLETED' ? 'badge-ok' : 'badge-warn'}">${t.status}</span></td>
-            <td>${t.utr}</td>
-            <td><a href="${t.checkoutUrl}" target="_blank">Open</a></td>
+            <td><span class="badge ${t.status === 'PAID' || t.status === 'COMPLETED' ? 'badge-ok' : 'badge-warn'}">${esc(t.status)}</span></td>
+            <td>${esc(t.utr)}</td>
+            <td><a href="${esc(t.checkoutUrl)}" target="_blank" rel="noopener noreferrer">Open</a></td>
           </tr>
         `).join('');
       }
@@ -618,11 +622,11 @@
           listEl.innerHTML = o.sms.devices.map(d => `
             <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-top:1px solid var(--border);gap:8px;">
               <div>
-                <strong style="color:var(--text);">${d.deviceName}</strong>
+                <strong style="color:var(--text);">${esc(d.deviceName)}</strong>
                 <span class="badge ${d.online ? 'badge-ok' : 'badge-warn'}" style="margin-left:6px;">${d.online ? 'ONLINE' : 'STANDBY'}</span><br>
-                <code style="font-size:0.74rem;color:#7dd3fc;">${d.id}</code>
+                <code style="font-size:0.74rem;color:#7dd3fc;">${esc(d.id)}</code>
               </div>
-              <button class="btn btn-sm btn-outline" type="button" onclick="disconnectMerchantSmsDevice('${d.id}')">Remove</button>
+              <button class="btn btn-sm btn-outline" type="button" onclick="disconnectMerchantSmsDevice('${esc(d.id)}')">Remove</button>
             </div>
           `).join('');
         }
@@ -631,7 +635,7 @@
         const btnConn = document.getElementById('btnConnectGmail');
         const btnDisc = document.getElementById('btnDisconnectGmail');
         if (o.gmail?.connected) {
-          gEl.innerHTML = `<span class="badge badge-ok">CONNECTED</span> <strong style="color:var(--text);margin-left:6px;">${o.gmail.connectedEmail || 'Gmail Account'}</strong>`;
+          gEl.innerHTML = `<span class="badge badge-ok">CONNECTED</span> <strong style="color:var(--text);margin-left:6px;">${esc(o.gmail.connectedEmail || 'Gmail Account')}</strong>`;
           btnConn.textContent = 'Reconnect Gmail';
           btnDisc.style.display = 'inline-block';
         } else {
@@ -734,7 +738,7 @@
       const url = d.checkoutUrl || d.paymentUrl || (`/checkout/${d.sessionId || d.id}`);
       const el = document.getElementById('payResult');
       el.className = 'msg ok';
-      el.innerHTML = `Payment link created:<br><a href="${url}" target="_blank"><strong>${url}</strong></a>`;
+      el.innerHTML = `Payment link created:<br><a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><strong>${esc(url)}</strong></a>`;
       loadDashboard();
     }
 

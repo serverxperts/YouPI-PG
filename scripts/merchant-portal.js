@@ -12,7 +12,11 @@ const __dirname = path.dirname(__filename);
 const COOKIE_NAME = 'aradhya_merchant_session';
 
 function getSessionSecret() {
-  return process.env.JWT_SECRET || process.env.ENCRYPTION_MASTER_KEY || 'aradhya-pay-fallback-secret';
+  return process.env.JWT_SECRET || process.env.ENCRYPTION_MASTER_KEY || process.env.ADMIN_API_TOKEN || 'aradhya-pay-fallback-secret';
+}
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function hashPassword(password) {
@@ -82,8 +86,14 @@ function readJsonBody(req) {
   });
 }
 
+const SEC_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Referrer-Policy': 'strict-origin-when-cross-origin'
+};
+
 function json(res, status, data, extraHeaders = {}) {
-  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...extraHeaders });
+  res.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...SEC_HEADERS, ...extraHeaders });
   res.end(JSON.stringify(data));
 }
 
@@ -415,13 +425,13 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         pathname === '/merchant/login' ||
         pathname === '/merchant/register')
     ) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...SEC_HEADERS });
       res.end(portalHtml.replaceAll('{{BRAND_NAME}}', brandName));
       return true;
     }
 
     if (req.method === 'GET' && pathname === '/admin/charges') {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ...SEC_HEADERS });
       res.end(chargesAdminHtml.replaceAll('{{BRAND_NAME}}', brandName));
       return true;
     }
@@ -931,8 +941,8 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         rawDb.prepare('UPDATE merchants SET branding_json = ?, updated_at = datetime(\'now\') WHERE id = ?')
           .run(JSON.stringify(branding), parsed.merchantId);
 
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(`<!DOCTYPE html><html><body style="font-family:sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;"><div><h2>Gmail Connected!</h2><p>${userEmail}</p><script>try{if(window.opener){window.opener.postMessage({type:'MERCHANT_GMAIL_CONNECTED',email:${JSON.stringify(userEmail)}},'*');}}catch{}setTimeout(()=>window.close(),1200);</script></div></body></html>`);
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS });
+        res.end(`<!DOCTYPE html><html><body style="font-family:sans-serif;background:#0b1120;color:#f8fafc;display:flex;align-items:center;justify-content:center;height:100vh;text-align:center;"><div><h2>Gmail Connected!</h2><p>${escapeHtml(userEmail)}</p><script>try{if(window.opener){window.opener.postMessage({type:'MERCHANT_GMAIL_CONNECTED',email:${JSON.stringify(userEmail)}},window.location.origin);}}catch{}setTimeout(()=>window.close(),1200);</script></div></body></html>`);
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`<h2>Gmail OAuth Failed</h2><p>${String(err.message).replace(/[&<>]/g, '')}</p>`);
