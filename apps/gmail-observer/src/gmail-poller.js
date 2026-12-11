@@ -380,7 +380,7 @@ export class GmailPoller {
       if (!accessToken) return;
 
       // Strict bank transaction alert filter (read-only search)
-      const query = encodeURIComponent('from:(bank.in OR hdfcbank.net OR hdfcbank.com OR icicibank.com OR sbi.co.in OR axisbank.com OR kotak.com) OR (credit OR credited OR received OR upi OR deposit OR alert OR update)');
+      const query = encodeURIComponent('from:(bank.in OR canarabank.com OR canarabank.in OR hdfcbank.net OR hdfcbank.com OR icicibank.com OR sbi.co.in OR axisbank.com OR kotak.com) OR (credit OR credited OR received OR upi OR deposit OR alert OR update)');
 
       let pageToken = this.nextCatchUpPageToken || null;
       let pagesFetched = 0;

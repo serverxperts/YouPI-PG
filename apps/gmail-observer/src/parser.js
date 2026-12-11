@@ -6,12 +6,21 @@ import { toPaise } from '@youpi/common';
  */
 export const AUTHORIZED_BANK_EMAIL_DOMAINS = [
   'bank.in',
+  'canarabank.com',
+  'canarabank.in',
+  'canarabank.co.in',
   'hdfcbank.net',
   'hdfcbank.com',
   'icicibank.com',
   'sbi.co.in',
   'axisbank.com',
-  'kotak.com'
+  'kotak.com',
+  'bankofbaroda.co.in',
+  'pnb.co.in',
+  'unionbankofindia.co.in',
+  'yesbank.in',
+  'indusind.com',
+  'idfcfirstbank.com'
 ];
 
 /**

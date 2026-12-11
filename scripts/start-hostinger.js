@@ -47,6 +47,9 @@ process.env.YOUPI_EXPOSE_DEV_OTP = 'false';
 process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'false';
 process.env.USE_SQLITE_FALLBACK = 'true';
 process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite');
+if (process.env.ADMIN_API_TOKEN && !process.env.OBSERVER_API_TOKEN) {
+  process.env.OBSERVER_API_TOKEN = process.env.ADMIN_API_TOKEN;
+}
 
 const BRAND_NAME = process.env.DEFAULT_APP_NAME;
 const PUBLIC_PORT = Number(process.env.PORT || 3000);
@@ -166,6 +169,37 @@ const gateway = http.createServer(async (req, res) => {
       }, 15000);
       req.on('close', () => clearInterval(timer));
       return;
+    }
+
+    if (pathname === '/api/v1/admin/observers' && req.method === 'GET') {
+      const devices = rawDb.prepare('SELECT * FROM android_devices ORDER BY created_at DESC').all();
+      const now = Date.now();
+      const androidHealth = devices.map(d => {
+        const lastSeen = d.last_heartbeat_at ? new Date(d.last_heartbeat_at).getTime() : 0;
+        const isConnected = (now - lastSeen) < 180000;
+        return {
+          id: d.id,
+          name: d.device_name,
+          model: d.device_model,
+          status: isConnected ? 'CONNECTED' : 'DISCONNECTED',
+          lastSeenAt: d.last_heartbeat_at,
+          lastObservationAt: d.last_observation_at
+        };
+      });
+      const gmailActive = gmailPoller.lifecycleState === 'ACTIVE' || gmailPoller.isRunning;
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify({
+        gmail: {
+          status: gmailPoller.lifecycleState || (gmailActive ? 'ACTIVE' : 'STANDBY'),
+          isLoggedIn: Boolean(gmailPoller.credentials?.refreshToken),
+          isRunning: Boolean(gmailPoller.isRunning),
+          emailsObserved: gmailPoller.processedMessageIds?.size || 0,
+          lastCheckedAt: gmailPoller.lastPollAt ? gmailPoller.lastPollAt.toISOString() : null,
+          degradedReason: gmailPoller.degradedReason || null
+        },
+        android: { devices: androidHealth, totalDevices: devices.length },
+        sms: { status: 'STANDBY', isPaired: false, isRunning: false, messagesObserved: 0, lastSeenAt: null }
+      }));
     }
 
     if (pathname.startsWith('/oauth/')) {
