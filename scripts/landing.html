@@ -830,6 +830,8 @@
               <button class="btn btn-outline" id="langBtn-node" onclick="showLang('node')">Node.js</button>
               <button class="btn btn-outline" id="langBtn-php" onclick="showLang('php')">PHP</button>
               <button class="btn btn-outline" id="langBtn-python" onclick="showLang('python')">Python</button>
+              <button class="btn btn-outline" id="langBtn-sdk" onclick="showLang('sdk')">Checkout Modal</button>
+              <button class="btn btn-outline" id="langBtn-webhook" onclick="showLang('webhook')">Webhook Verify</button>
             </div>
             <button class="btn btn-outline" type="button" onclick="copyActiveCode()" id="copyCodeBtn">Copy Code</button>
           </div>
@@ -1042,7 +1044,34 @@ res = requests.post(
     },
 )
 data = res.json()
-print("Checkout URL:", data["checkoutUrl"])`
+print("Checkout URL:", data["checkoutUrl"])`,
+      sdk: `<!-- 1. Add Aradhya Pay Script in <head> -->
+<script
+  src="https://upi.aradhyaerp.in/aradhya-pay.js"
+  data-youpi-key="YOUR_MERCHANT_ID"
+  data-currency="INR"
+></script>
+
+<!-- 2. Declarative Button (Zero JavaScript Required) -->
+<button data-youpi-pay data-order-id="ORD-1001" data-amount="499.00" data-currency="INR">
+  Pay ₹499 with Aradhya Pay
+</button>`,
+      webhook: `// Signed Server-to-Server Webhook Verification (Node.js / Express)
+// Always compute HMAC-SHA256 over the raw unparsed request body.
+import crypto from "node:crypto";
+
+app.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
+  const sig = req.headers["x-gateway-signature"] || "";
+  const deliveryId = req.headers["x-gateway-delivery-id"]; // Deduplicate retries
+  const expected = "sha256=" + crypto.createHmac("sha256", process.env.WEBHOOK_SECRET).update(req.body).digest("hex");
+
+  if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
+    return res.status(401).send("Invalid signature");
+  }
+  const event = JSON.parse(req.body.toString("utf8"));
+  // event.event => "OBSERVED_SUCCESS" | "RECONCILED" | "SUCCESS"
+  res.json({ received: true });
+});`
     };
     let activeLang = "curl";
     function showLang(lang) {

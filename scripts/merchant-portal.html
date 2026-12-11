@@ -511,6 +511,7 @@
             <button class="btn btn-sm btn-outline" id="mLang-node" onclick="showMerchantLang('node')">Node.js</button>
             <button class="btn btn-sm btn-outline" id="mLang-php" onclick="showMerchantLang('php')">PHP</button>
             <button class="btn btn-sm btn-outline" id="mLang-python" onclick="showMerchantLang('python')">Python</button>
+            <button class="btn btn-sm btn-outline" id="mLang-sdk" onclick="showMerchantLang('sdk')">Checkout Modal</button>
             <button class="btn btn-sm btn-outline" id="mLang-status" onclick="showMerchantLang('status')">Status Check</button>
             <button class="btn btn-sm btn-outline" id="mLang-webhook" onclick="showMerchantLang('webhook')">Webhook Verify</button>
             <button class="btn btn-sm btn-outline" onclick="copyMerchantCode()" id="mCopyBtn">Copy</button>
@@ -1095,16 +1096,34 @@ const statusRes = await fetch("https://upi.aradhyaerp.in/api/v1/payments/PAYMENT
   }
 });
 const payment = await statusRes.json();
-// payment.status => "ACTIVE" | "SUCCESS" | "EXPIRED"`,
-        webhook: `// Verify Webhook Signature (Node.js / Express)
+// payment.status => "ACTIVE" | "OBSERVED_SUCCESS" | "RECONCILED" | "SUCCESS" | "EXPIRED"`,
+        sdk: `<!-- 1. Add Aradhya Pay Script in <head> -->
+<script
+  src="https://upi.aradhyaerp.in/aradhya-pay.js"
+  data-youpi-key="${id}"
+  data-currency="INR"
+></script>
+
+<!-- 2. Declarative Button (Zero JS Required) -->
+<button data-youpi-pay data-order-id="ORD-1001" data-amount="499.00" data-currency="INR">
+  Pay ₹499 with Aradhya Pay
+</button>`,
+        webhook: `// Verify Signed Server-to-Server Webhook (Node.js / Express)
+// IMPORTANT: Always compute HMAC-SHA256 over the raw, unparsed request bytes.
 import crypto from "node:crypto";
 
 app.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
-  const sig = req.headers["x-gateway-signature"];
-  const expected = crypto.createHmac("sha256", "${secret}").update(req.body).digest("hex");
-  if (sig !== expected) return res.status(401).send("Invalid signature");
-  const event = JSON.parse(req.body.toString());
-  // Handle event.status === "SUCCESS"
+  const signature = req.headers["x-gateway-signature"] || "";
+  const deliveryId = req.headers["x-gateway-delivery-id"]; // Use to deduplicate retries
+  const expected = "sha256=" + crypto.createHmac("sha256", "${secret}").update(req.body).digest("hex");
+
+  if (!crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))) {
+    return res.status(401).send("Invalid signature");
+  }
+
+  const event = JSON.parse(req.body.toString("utf8"));
+  // event.event => "OBSERVED_SUCCESS" | "RECONCILED" | "SUCCESS"
+  // Verify event.orderId, event.amountPaise, and event.utr against your DB
   res.json({ received: true });
 });`
       };

@@ -256,6 +256,11 @@ const gateway = http.createServer(async (req, res) => {
       return paymentRawServer.emit('request', req, res);
     }
 
+    if (pathname === '/aradhya-pay.js') {
+      req.url = '/youpi.js';
+      return paymentRawServer.emit('request', req, res);
+    }
+
     if (
       pathname === '/health' ||
       pathname.startsWith('/api/v1/') ||
