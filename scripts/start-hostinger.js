@@ -39,6 +39,8 @@ fs.mkdirSync(dataDir, { recursive: true });
 // Production-safe runtime configuration
 process.env.DEFAULT_APP_NAME = (process.env.DEFAULT_APP_NAME || '').trim() || 'Aradhya Pay';
 process.env.YOUPI_SINGLE_ORIGIN_URL = (process.env.YOUPI_SINGLE_ORIGIN_URL || '').trim() || 'https://upi.aradhyaerp.in';
+process.env.CHECKOUT_PUBLIC_URL = (process.env.CHECKOUT_PUBLIC_URL || '').trim() || process.env.YOUPI_SINGLE_ORIGIN_URL;
+process.env.PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || '').trim() || process.env.YOUPI_SINGLE_ORIGIN_URL;
 process.env.GMAIL_REDIRECT_URI = (process.env.GMAIL_REDIRECT_URI || '').trim() || 'https://upi.aradhyaerp.in/oauth/callback';
 process.env.NODE_ENV = 'production';
 process.env.YOUPI_MODE = 'production';

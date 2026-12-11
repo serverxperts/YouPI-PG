@@ -19,7 +19,7 @@ import { checkUpiServerHealth, observerHealthEnforced, upiObserversAcceptingPaym
  */
 export function registerPaymentRoutes(server, ctx) {
   function resolvePublicDeploymentOrigin() {
-    const configured = process.env.CHECKOUT_PUBLIC_URL || process.env.PUBLIC_APP_URL;
+    const configured = process.env.CHECKOUT_PUBLIC_URL || process.env.PUBLIC_APP_URL || process.env.YOUPI_SINGLE_ORIGIN_URL;
     if (configured) return configured.replace(/\/+$/, '');
     if (process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
     return null;
