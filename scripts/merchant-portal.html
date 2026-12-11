@@ -425,9 +425,13 @@
             <span><strong>Merchant ID:</strong> <code id="credId"></code></span>
             <button class="btn btn-sm btn-outline" type="button" onclick="copyText('credId')">Copy</button>
           </div>
-          <div class="cred-row" style="margin-bottom:16px;">
+          <div class="cred-row">
             <span><strong>API Key:</strong> <code id="credKey"></code></span>
             <button class="btn btn-sm btn-outline" type="button" onclick="copyText('credKey')">Copy</button>
+          </div>
+          <div class="cred-row" style="margin-bottom:16px;">
+            <span><strong>Webhook Secret:</strong> <code id="credWebhookSecret"></code></span>
+            <button class="btn btn-sm btn-outline" type="button" onclick="copyText('credWebhookSecret')">Copy</button>
           </div>
           <form onsubmit="saveMerchantSettings(event)">
             <div class="form-row">
@@ -445,9 +449,12 @@
             <div class="field">
               <label for="setWebhook">Webhook URL (HTTPS)</label>
               <input id="setWebhook" placeholder="https://yoursite.com/webhook" />
-              <span class="hint">Receive instant POST notifications when a payment completes.</span>
+              <span class="hint">Receive instant signed POST notifications (<code>X-Gateway-Signature</code>) when a payment completes.</span>
             </div>
-            <button class="btn btn-sm" type="submit">Save Settings</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm" type="submit">Save Settings</button>
+              <button class="btn btn-sm btn-outline" type="button" onclick="testMerchantWebhook()">Send Test Webhook</button>
+            </div>
           </form>
           <div id="setMsg" class="msg"></div>
         </div>
@@ -504,6 +511,8 @@
             <button class="btn btn-sm btn-outline" id="mLang-node" onclick="showMerchantLang('node')">Node.js</button>
             <button class="btn btn-sm btn-outline" id="mLang-php" onclick="showMerchantLang('php')">PHP</button>
             <button class="btn btn-sm btn-outline" id="mLang-python" onclick="showMerchantLang('python')">Python</button>
+            <button class="btn btn-sm btn-outline" id="mLang-status" onclick="showMerchantLang('status')">Status Check</button>
+            <button class="btn btn-sm btn-outline" id="mLang-webhook" onclick="showMerchantLang('webhook')">Webhook Verify</button>
             <button class="btn btn-sm btn-outline" onclick="copyMerchantCode()" id="mCopyBtn">Copy</button>
           </div>
         </div>
@@ -511,8 +520,21 @@
       </div>
 
       <div class="card" style="padding:0;overflow:hidden;">
-        <div style="padding:18px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
-          <h2 class="card-title" style="margin:0;">Recent Transactions</h2>
+        <div style="padding:18px 22px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 class="card-title" style="margin:0;">Recent Transactions</h2>
+            <span class="hint">Filter orders by status/UTR or export CSV for accounting.</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <input id="txSearch" placeholder="Search Order ID, Name, UTR..." oninput="renderTransactions()" style="width:200px;padding:7px 10px;font-size:0.82rem;" />
+            <select id="txStatusFilter" onchange="renderTransactions()" style="padding:7px 10px;border-radius:6px;border:1px solid var(--border);background:var(--bg-input);color:var(--ink);font-size:0.82rem;">
+              <option value="">All Statuses</option>
+              <option value="SUCCESS">Paid / Success</option>
+              <option value="ACTIVE">Active / Pending</option>
+              <option value="EXPIRED">Expired</option>
+            </select>
+            <button class="btn btn-sm btn-outline" type="button" onclick="exportMerchantCsv()">Export CSV</button>
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -823,28 +845,65 @@
       document.getElementById('stNet').textContent = `₹${d.stats.grossInr.toFixed(2)}`;
       document.getElementById('credId').textContent = d.merchantId;
       document.getElementById('credKey').textContent = d.apiKey;
-      currentMerchantCreds = { id: d.merchantId, key: d.apiKey };
+      document.getElementById('credWebhookSecret').textContent = d.webhookSecret || '-';
+      currentMerchantCreds = { id: d.merchantId, key: d.apiKey, secret: d.webhookSecret || 'YOUR_WEBHOOK_SECRET' };
       showMerchantLang(activeMerchantLang);
       document.getElementById('setUpi').value = d.upiId || '';
       document.getElementById('setPayee').value = d.payeeName || d.businessName;
       document.getElementById('setWebhook').value = d.webhookUrl || '';
 
+      allMerchantTransactions = d.transactions || [];
+      renderTransactions();
+      loadMerchantObservers();
+    }
+
+    let allMerchantTransactions = [];
+
+    function renderTransactions() {
+      const q = (document.getElementById('txSearch')?.value || '').trim().toLowerCase();
+      const st = (document.getElementById('txStatusFilter')?.value || '').trim().toUpperCase();
+      const list = allMerchantTransactions.filter(t => {
+        if (st === 'SUCCESS' && !['PAID', 'COMPLETED', 'VERIFIED', 'SUCCESS', 'OBSERVED_SUCCESS', 'RECONCILED'].includes(t.status)) return false;
+        if (st === 'ACTIVE' && !['ACTIVE', 'INITIATED', 'QUEUED', 'PROCESSING'].includes(t.status)) return false;
+        if (st === 'EXPIRED' && !['EXPIRED', 'CANCELLED', 'FAILED'].includes(t.status)) return false;
+        if (q) {
+          const hay = `${t.orderId || ''} ${t.id || ''} ${t.customerName || ''} ${t.utr || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
       const tb = document.getElementById('txBody');
-      if (!d.transactions.length) {
-        tb.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:28px;">No transactions yet. Generate a payment link to get started.</td></tr>';
+      if (!list.length) {
+        tb.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:28px;">No matching transactions found.</td></tr>';
       } else {
-        tb.innerHTML = d.transactions.map(t => `
+        tb.innerHTML = list.map(t => `
           <tr>
-            <td><code style="font-size:0.8rem;color:#7dd3fc;">${esc(t.orderId || t.id)}</code></td>
+            <td><code style="font-size:0.8rem;color:#5eead4;">${esc(t.orderId || t.id)}</code></td>
             <td>${esc(t.customerName)}</td>
             <td style="font-weight:600;">₹${t.amountInr.toFixed(2)}</td>
-            <td><span class="badge ${t.status === 'PAID' || t.status === 'COMPLETED' ? 'badge-ok' : 'badge-warn'}">${esc(t.status)}</span></td>
+            <td><span class="badge ${['PAID','COMPLETED','VERIFIED','SUCCESS','OBSERVED_SUCCESS','RECONCILED'].includes(t.status) ? 'badge-ok' : 'badge-warn'}">${esc(t.status)}</span></td>
             <td>${esc(t.utr)}</td>
-            <td><a href="${esc(t.checkoutUrl)}" target="_blank" rel="noopener noreferrer">Open</a></td>
+            <td style="white-space:nowrap;">
+              <a href="${esc(t.checkoutUrl)}" target="_blank" rel="noopener noreferrer">Open</a>
+              <button type="button" class="btn btn-sm btn-outline" style="margin-left:6px;padding:3px 8px;font-size:0.74rem;" onclick="navigator.clipboard?.writeText('${esc(t.checkoutUrl)}')">Copy</button>
+            </td>
           </tr>
         `).join('');
       }
-      loadMerchantObservers();
+    }
+
+    function exportMerchantCsv() {
+      if (!allMerchantTransactions.length) return alert('No transactions to export.');
+      const rows = [['Order ID', 'Payment ID', 'Customer', 'Amount INR', 'Status', 'UTR', 'Created At']];
+      for (const t of allMerchantTransactions) {
+        rows.push([t.orderId || '', t.id || '', t.customerName || '', t.amountInr.toFixed(2), t.status || '', t.utr || '', t.createdAt || '']);
+      }
+      const csv = rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `aradhya-pay-transactions-${Date.now()}.csv`;
+      a.click();
     }
 
     async function loadMerchantObservers() {
@@ -960,6 +1019,13 @@
       loadDashboard();
     }
 
+    async function testMerchantWebhook() {
+      const res = await fetch('/api/merchant/test-webhook', { method: 'POST' });
+      const d = await res.json();
+      if (!res.ok) return showMsg('setMsg', d.error || 'Webhook test failed', true);
+      showMsg('setMsg', d.message || 'Test webhook delivered!', !d.success);
+    }
+
     async function createPayment(e) {
       e.preventDefault();
       const orderVal = document.getElementById('payOrder').value.trim();
@@ -982,11 +1048,11 @@
       loadDashboard();
     }
 
-    let currentMerchantCreds = { id: 'YOUR_MERCHANT_ID', key: 'YOUR_API_KEY' };
+    let currentMerchantCreds = { id: 'YOUR_MERCHANT_ID', key: 'YOUR_API_KEY', secret: 'YOUR_WEBHOOK_SECRET' };
     let activeMerchantLang = 'curl';
 
     function buildMerchantSnippets() {
-      const { id, key } = currentMerchantCreds;
+      const { id, key, secret } = currentMerchantCreds;
       return {
         curl: `curl -X POST https://upi.aradhyaerp.in/api/v1/payments \\
   -H "Content-Type: application/json" \\
@@ -1020,7 +1086,27 @@ res = requests.post(
     headers={"Content-Type": "application/json", "X-Merchant-Id": "${id}", "X-Merchant-Key": "${key}"},
     json={"orderId": f"ORD-{int(time.time())}", "amount": 499, "currency": "INR", "method": "MANUAL_UPI", "customerName": "Rahul", "customerMobile": "9876543210"}
 )
-print(res.json()["checkoutUrl"])`
+print(res.json()["checkoutUrl"])`,
+        status: `// Check Payment Status (GET /api/v1/payments/:paymentId)
+const statusRes = await fetch("https://upi.aradhyaerp.in/api/v1/payments/PAYMENT_ID_HERE", {
+  headers: {
+    "X-Merchant-Id": "${id}",
+    "X-Merchant-Key": "${key}"
+  }
+});
+const payment = await statusRes.json();
+// payment.status => "ACTIVE" | "SUCCESS" | "EXPIRED"`,
+        webhook: `// Verify Webhook Signature (Node.js / Express)
+import crypto from "node:crypto";
+
+app.post("/webhook", express.raw({ type: "application/json" }), (req, res) => {
+  const sig = req.headers["x-gateway-signature"];
+  const expected = crypto.createHmac("sha256", "${secret}").update(req.body).digest("hex");
+  if (sig !== expected) return res.status(401).send("Invalid signature");
+  const event = JSON.parse(req.body.toString());
+  // Handle event.status === "SUCCESS"
+  res.json({ received: true });
+});`
       };
     }
 

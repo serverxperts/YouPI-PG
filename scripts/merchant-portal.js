@@ -1016,6 +1016,51 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       return true;
     }
 
+    // 7c. Authenticated Merchant Test Webhook
+    if (req.method === 'POST' && pathname === '/api/merchant/test-webhook') {
+      const acc = getAuthenticatedMerchant(req);
+      if (!acc) {
+        json(res, 401, { error: 'Unauthorized' });
+        return true;
+      }
+      const mRow = rawDb.prepare('SELECT webhook_url, webhook_secret FROM merchants WHERE id = ?').get(acc.merchant_id);
+      const url = String(mRow?.webhook_url || '').trim();
+      if (!url) {
+        json(res, 400, { error: 'Save a valid HTTPS Webhook URL first.' });
+        return true;
+      }
+      const check = validateOutboundWebhookUrl(url);
+      if (!check.valid) {
+        json(res, 400, { error: check.error });
+        return true;
+      }
+      const payload = JSON.stringify({
+        event: 'payment.test',
+        merchantId: acc.merchant_id,
+        orderId: 'TEST-' + Date.now(),
+        amount: '100.00',
+        status: 'SUCCESS',
+        utr: 'TEST1234567890',
+        timestamp: new Date().toISOString()
+      });
+      const sig = crypto.createHmac('sha256', String(mRow?.webhook_secret || '')).update(payload).digest('hex');
+      try {
+        const wRes = await fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Gateway-Signature': sig
+          },
+          body: payload,
+          signal: AbortSignal.timeout(8000)
+        });
+        json(res, 200, { success: wRes.ok, httpStatus: wRes.status, message: `Webhook server responded with HTTP ${wRes.status}.` });
+      } catch (err) {
+        json(res, 502, { error: `Webhook delivery failed: ${err.message}` });
+      }
+      return true;
+    }
+
     // 7b. Authenticated Merchant Observers (SMS & Gmail)
     if (req.method === 'GET' && pathname === '/api/merchant/observers') {
       const acc = getAuthenticatedMerchant(req);
