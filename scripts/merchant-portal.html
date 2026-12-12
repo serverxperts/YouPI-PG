@@ -157,14 +157,16 @@
     .stats-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 22px; }
     .stats-grid .card { position: relative; padding: 18px 20px; }
     .stats-grid .card::before { content: ""; position: absolute; left: 0; top: 16px; bottom: 16px; width: 3px; background: var(--brand); border-radius: 0 2px 2px 0; opacity: 0.9; }
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; }
+    html, body { overflow-x: hidden; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 22px; min-width: 0; max-width: 100%; }
     .card-title { margin: 0 0 12px; font-size: 1.03rem; font-weight: 700; color: var(--ink); }
     .stat-label { font-size: 0.72rem; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
     .stat-val { font-size: 1.7rem; font-weight: 700; letter-spacing: -0.02em; margin-top: 5px; color: var(--ink); font-variant-numeric: tabular-nums; }
     .main-grid, .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 22px; }
-    .cred-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; font-size: 0.84rem; }
+    .cred-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 12px; background: var(--bg-input); border: 1px solid var(--border); border-radius: 6px; margin-bottom: 10px; font-size: 0.84rem; max-width: 100%; }
+    .cred-row > span { min-width: 0; flex: 1 1 200px; word-break: break-all; }
     .cred-row code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: #5eead4; word-break: break-all; }
-    .table-wrap { overflow-x: auto; }
+    .table-wrap { overflow-x: auto; max-width: 100%; -webkit-overflow-scrolling: touch; }
     table { width: 100%; border-collapse: collapse; font-size: 0.87rem; }
     th, td { text-align: left; padding: 11px 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
     th { color: var(--muted); font-weight: 600; font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; background: #0f1514; }
@@ -175,9 +177,13 @@
     .hint { font-size: 0.78rem; color: var(--muted); margin-top: 4px; display: block; line-height: 1.45; }
     .guide-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px; padding: 11px 13px; margin-top: 12px; font-size: 0.79rem; color: var(--muted); line-height: 1.55; }
     .guide-box strong { color: var(--ink); }
-    .code-pre { background: var(--bg-input); color: #e6ece9; border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.6; margin: 12px 0 0; }
+    .code-pre { background: var(--bg-input); color: #e6ece9; border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; max-width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.82rem; line-height: 1.6; margin: 12px 0 0; }
+    .qr-box, #smsQrBox { max-width: 100%; }
+    #smsQrBox svg, .qr-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+    #txSearch { flex: 1 1 180px; min-width: 150px; max-width: 100%; width: auto !important; }
     @media (max-width: 960px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } .main-grid, .grid-2 { grid-template-columns: 1fr; } }
-    @media (max-width: 560px) { .topbar-inner, .container { padding-left: 16px; padding-right: 16px; } .stats-grid, .form-row { grid-template-columns: 1fr; } .auth-wrap { padding: 22px; } .card { padding: 16px; } }
+    @media (max-width: 640px) { .topbar-inner { height: auto; min-height: 58px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; gap: 10px; } .top-actions { flex-wrap: wrap; gap: 8px; } .dash-header h1 { font-size: 1.3rem; } .stat-val { font-size: 1.45rem; } #smsDevName { min-width: 0; width: 100%; flex: 1 1 100%; } }
+    @media (max-width: 560px) { .topbar-inner, .container { padding-left: 14px; padding-right: 14px; } .stats-grid, .form-row { grid-template-columns: 1fr; } .auth-wrap { padding: 20px 16px; } .card { padding: 16px; } .cred-row .btn { width: 100%; } }
   </style>
 </head>
 <body>
