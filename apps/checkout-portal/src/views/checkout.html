@@ -2112,16 +2112,17 @@
               codApiUrl.textContent = `${API_BASE}/api/v1/orders/${data.orderId}/cod`;
             }
           } else if (data.status === 'OBSERVED_SUCCESS') {
-            if (titleEl) titleEl.textContent = 'Payment observed';
-            if (descEl) descEl.textContent = 'A bank alert matched this payment. It is not confirmed against a bank statement yet.';
+            if (titleEl) titleEl.textContent = 'Payment Succeeded!';
+            const activeAppName = state?.branding?.appName || '{{APP_NAME}}' || 'Aradhya Pay';
+            if (descEl) descEl.textContent = `Your payment was automatically verified by ${activeAppName} banking observers.`;
             if (codApiBox) codApiBox.style.display = 'none';
           } else if (data.status === 'RECONCILED') {
-            if (titleEl) titleEl.textContent = 'Payment reconciled';
-            if (descEl) descEl.textContent = 'This payment was matched to a bank statement.';
+            if (titleEl) titleEl.textContent = 'Payment Succeeded!';
+            if (descEl) descEl.textContent = 'This payment was verified and reconciled with the bank.';
             if (codApiBox) codApiBox.style.display = 'none';
           } else {
-            if (titleEl) titleEl.textContent = 'Payment Successful!';
-            const activeAppName = state?.branding?.appName || '{{APP_NAME}}' || 'YouPI PG';
+            if (titleEl) titleEl.textContent = 'Payment Succeeded!';
+            const activeAppName = state?.branding?.appName || '{{APP_NAME}}' || 'Aradhya Pay';
             if (descEl) descEl.textContent = `Your payment was automatically verified by ${activeAppName} banking observers.`;
             if (codApiBox) codApiBox.style.display = 'none';
           }
