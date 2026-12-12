@@ -295,7 +295,12 @@ const gateway = http.createServer(async (req, res) => {
       return gmailRawServer.emit('request', req, res);
     }
 
-    if (pathname === '/youpi-sms-gateway.apk' || pathname === '/downloads/youpi-sms-gateway.apk') {
+    if (
+      pathname === '/youpi-sms-gateway.apk' ||
+      pathname === '/downloads/youpi-sms-gateway.apk' ||
+      pathname === '/aradhya-pay-sms-gateway.apk' ||
+      pathname === '/downloads/aradhya-pay-sms-gateway.apk'
+    ) {
       req.url = '/youpi-sms-gateway.apk';
       return paymentRawServer.emit('request', req, res);
     }
