@@ -886,7 +886,7 @@ export function registerPollerRoutes(server, ctx) {
     const stat = fs.statSync(foundPath);
     res.writeHead(200, {
       'Content-Type': 'application/vnd.android.package-archive',
-      'Content-Disposition': 'attachment; filename="youpi-sms-gateway.apk"',
+      'Content-Disposition': 'attachment; filename="Aradhya-Pay-SMS-Observer.apk"',
       'Content-Length': stat.size,
       'Access-Control-Allow-Origin': '*'
     });
@@ -895,4 +895,5 @@ export function registerPollerRoutes(server, ctx) {
 
   server.get('/api/v1/admin/sms-gateway/download-apk', serveApk);
   server.get('/youpi-sms-gateway.apk', serveApk);
+  server.get('/aradhya-pay-sms-gateway.apk', serveApk);
 }

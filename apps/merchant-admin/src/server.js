@@ -233,7 +233,7 @@ export class AdminServer {
       }
 
       // Download Android Companion APK
-      if (pathname === '/youpi-sms-gateway.apk' || pathname === '/api/v1/admin/sms-gateway/download-apk') {
+      if (pathname === '/youpi-sms-gateway.apk' || pathname === '/aradhya-pay-sms-gateway.apk' || pathname === '/api/v1/admin/sms-gateway/download-apk') {
         const apkCandidates = [
           path.resolve(__dirname, '../public/youpi-sms-gateway.apk'),
           path.resolve(__dirname, '../../payment-api/public/youpi-sms-gateway.apk'),
@@ -250,7 +250,7 @@ export class AdminServer {
           const stat = fs.statSync(apkPath);
           res.writeHead(200, {
             'Content-Type': 'application/vnd.android.package-archive',
-            'Content-Disposition': 'attachment; filename="youpi-sms-gateway.apk"',
+            'Content-Disposition': 'attachment; filename="Aradhya-Pay-SMS-Observer.apk"',
             'Content-Length': stat.size,
             'Access-Control-Allow-Origin': '*'
           });
