@@ -915,7 +915,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       const merchantRow = rawDb.prepare('SELECT webhook_url, webhook_secret FROM merchants WHERE id = ?').get(acc.merchant_id);
       const upiRow = rawDb.prepare('SELECT upi_id, payee_name FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
       const txRows = rawDb.prepare(`
-        SELECT id, order_id, amount_paise, status, customer_utr, bank_reference_number, metadata, created_at
+        SELECT id, order_id, amount_paise, status, customer_utr, metadata, created_at
         FROM payment_sessions
         WHERE merchant_id = ?
         ORDER BY created_at DESC
@@ -942,7 +942,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
           chargeInr: calc.feePaise / 100,
           netInr: calc.netPaise / 100,
           status: t.status,
-          utr: t.bank_reference_number || t.customer_utr || meta.bankReferenceNumber || meta.utr || '-',
+          utr: t.customer_utr || meta.bankReferenceNumber || meta.utr || '-',
           customerName: meta.customerName || '-',
           createdAt: t.created_at,
           checkoutUrl: `${singleOrigin}/checkout/${t.id}`
