@@ -464,10 +464,24 @@
         <div class="card">
           <h2 class="card-title">SMS Observer (Android Bank SMS)</h2>
           <span class="hint" style="margin:-6px 0 12px;">Auto-verify customer UPI payments using your Android phone where bank credit SMS arrives.</span>
+          <div class="cred-row">
+            <span><strong>Server URL:</strong> <code id="smsServerUrl">https://upi.aradhyaerp.in</code></span>
+            <button class="btn btn-sm btn-outline" type="button" onclick="copyText('smsServerUrl')">Copy</button>
+          </div>
+          <div class="cred-row" style="margin-bottom:12px;">
+            <span><strong>Enrollment Secret Token:</strong> <code id="smsEnrollToken">-</code></span>
+            <button class="btn btn-sm btn-outline" type="button" onclick="copyText('smsEnrollToken')">Copy</button>
+          </div>
           <div style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap;">
-            <input id="smsDevName" placeholder="Phone Name (e.g. Store Phone)" style="flex:1;min-width:160px;" />
-            <button class="btn btn-sm" type="button" onclick="pairMerchantSmsDevice()">Pair Android Device</button>
+            <input id="smsDevName" placeholder="Phone Name (e.g. Store Phone)" style="flex:1;min-width:150px;" />
+            <button class="btn btn-sm" type="button" onclick="pairMerchantSmsDevice()">Pair Device</button>
+            <button class="btn btn-sm btn-outline" type="button" onclick="toggleMerchantSmsQr()">Scan Pairing QR</button>
             <a class="btn btn-sm btn-outline" href="/youpi-sms-gateway.apk" download="youpi-sms-gateway.apk">Download APK</a>
+          </div>
+          <div id="smsQrWrap" style="display:none;text-align:center;margin-bottom:12px;padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-input);">
+            <div style="font-size:0.82rem;font-weight:600;color:var(--ink);margin-bottom:6px;">Scan with Aradhya Pay SMS Observer App</div>
+            <div id="smsQrBox" style="background:#ffffff;display:inline-block;padding:10px;border-radius:10px;"></div>
+            <div class="hint">Open the Android APK → tap <strong>SCAN PAIRING QR</strong> → point camera here.</div>
           </div>
           <div id="smsPairCreds" style="display:none;background:var(--bg-input);border:1px solid var(--border);border-radius:8px;padding:10px;margin-bottom:12px;font-size:0.78rem;"></div>
           <div id="smsDeviceList" style="font-size:0.84rem;color:var(--muted);">Loading SMS devices...</div>
@@ -914,6 +928,9 @@
         const o = await res.json();
         document.getElementById('obsWebhookUrl').textContent = o.gmail?.webhookIngestUrl || '-';
         document.getElementById('obsRecAccId').textContent = o.receivingAccountId || '-';
+        if (document.getElementById('smsServerUrl')) document.getElementById('smsServerUrl').textContent = o.sms?.serverUrl || window.location.origin;
+        if (document.getElementById('smsEnrollToken')) document.getElementById('smsEnrollToken').textContent = o.sms?.enrollmentToken || '-';
+        if (document.getElementById('smsQrBox') && o.sms?.qrSvg) document.getElementById('smsQrBox').innerHTML = o.sms.qrSvg;
 
         const listEl = document.getElementById('smsDeviceList');
         if (!o.sms?.devices?.length) {
@@ -944,6 +961,14 @@
           btnDisc.style.display = 'none';
         }
       } catch {}
+    }
+
+    function toggleMerchantSmsQr() {
+      const w = document.getElementById('smsQrWrap');
+      if (!w) return;
+      const show = w.style.display === 'none';
+      w.style.display = show ? 'block' : 'none';
+      if (show) loadMerchantObservers();
     }
 
     async function pairMerchantSmsDevice() {

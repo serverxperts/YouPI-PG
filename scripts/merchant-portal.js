@@ -1104,11 +1104,24 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         const gCfg = branding.gmailConfig || {};
         const pGCfg = defBranding.gmailConfig || {};
 
+        const pairQrPayload = JSON.stringify({
+          type: 'YOUPI_SMS_GATEWAY_PAIR',
+          version: 'v1',
+          serverUrl: singleOrigin,
+          enrollmentToken: acc.api_key,
+          merchantId: acc.merchant_id,
+          expiresAt: Date.now() + 15 * 60 * 1000
+        });
+        const qrSvg = generateQrSvg(pairQrPayload, 190);
+
         json(res, 200, {
           merchantId: acc.merchant_id,
           receivingAccountId: upiRow?.id || '',
           sms: {
             devices: smsDevices,
+            serverUrl: singleOrigin,
+            enrollmentToken: acc.api_key,
+            qrSvg,
             ingestUrl: `${singleOrigin}/api/v1/pollers/android/events`,
             heartbeatUrl: `${singleOrigin}/api/v1/pollers/android/heartbeat`,
             pairUrl: `${singleOrigin}/api/v1/pollers/android/pair`
