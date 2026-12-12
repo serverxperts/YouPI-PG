@@ -16,9 +16,9 @@ import java.util.regex.Pattern;
 public class BankSmsFilter {
     private static final String TAG = "BankSmsFilter";
 
-    // Standard TRAI Indian Institutional Sender pattern (e.g. VK-HDFCBK, AX-SBIINB, BZ-ICICIB, VM-AXISBK, or HDFCBK)
+    // Standard TRAI DLT Indian Institutional Sender pattern (e.g. VK-HDFCBK, JK-CANBNK-S, AD-SBIUPI-T, or HDFCBK)
     private static final Pattern INSTITUTIONAL_SENDER_PATTERN = Pattern.compile(
-        "^(?:[A-Za-z]{2}-)?([A-Za-z0-9]{3,9})$"
+        "^(?:[A-Za-z0-9]{2}-)?([A-Za-z0-9]{3,12})(?:-[A-Za-z0-9]{1,2})?$"
     );
 
     // Pure numeric sender pattern (mobile phone numbers, international prefixes)

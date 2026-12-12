@@ -140,10 +140,11 @@ try {
   const d8ArgFile = path.join(WORK_DIR, 'd8_inputs.txt');
   fs.writeFileSync(d8ArgFile, [...classFiles, ...libJars].join('\n'), 'utf8');
 
-  const d8Cmd = isWin
-    ? `cmd.exe /c ""${D8}" --lib "${ANDROID_JAR}" --output "${WORK_DIR}" @"${d8ArgFile}""`
-    : `"${D8}" --lib "${ANDROID_JAR}" --output "${WORK_DIR}" @"${d8ArgFile}"`;
+  const prevCwd = process.cwd();
+  process.chdir(WORK_DIR);
+  const d8Cmd = `"${D8}" --lib "${ANDROID_JAR}" --output . @d8_inputs.txt`;
   execSync(d8Cmd, { stdio: 'inherit' });
+  process.chdir(prevCwd);
 
   const dexPath = path.join(WORK_DIR, 'classes.dex');
   if (!fs.existsSync(dexPath)) {

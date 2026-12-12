@@ -139,6 +139,7 @@ export function registerPollerRoutes(server, ctx) {
         HttpServer.json(res, 403, { error: 'Device not authorized or inactive.', code: 'DEVICE_UNAUTHORIZED' });
         return;
       }
+      deviceMerchantId = device.merchant_id;
       const activeAcc = ctx.accountRepo
         ? ctx.accountRepo.findActiveForMerchant(device.merchant_id)
         : ctx.db.queryOne('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1', [device.merchant_id]);
@@ -520,8 +521,9 @@ export function registerPollerRoutes(server, ctx) {
       }
     }
 
-    // Check for raw SMS text inside body or rawNotification
-    const rawText = body.body || body.sms || body.rawSms || body.message || body.text || body.rawNotification?.text;
+    // Check for raw SMS text inside body or rawNotification (include title + text for UPI app notifications)
+    const notifCombined = [body.rawNotification?.title, body.rawNotification?.text].filter(Boolean).join(' ').trim();
+    const rawText = body.body || body.sms || body.rawSms || body.message || body.text || notifCombined;
     if (!rawText || (typeof rawText === 'string' && !rawText.trim())) {
       HttpServer.json(res, 400, {
         accepted: false,
