@@ -1274,6 +1274,8 @@
         <div class="pulse-dot"></div>
         <span>Live Syncing</span>
       </div>
+
+      <button type="button" class="btn btn-secondary" id="btnAdminLogout" onclick="adminLogout()" style="padding:0.3rem 0.75rem; font-size:0.78rem; color:#f87171; border-color:rgba(248,113,113,0.35);" title="Logout and lock Admin Hub">🚪 Logout</button>
     </div>
   </header>
 
@@ -3922,7 +3924,10 @@
 
       const read = () => { try { return sessionStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
       const write = (t) => { try { sessionStorage.setItem(KEY, t); } catch (e) {} };
-      const clear = () => { try { sessionStorage.removeItem(KEY); } catch (e) {} };
+      const clear = () => {
+        try { sessionStorage.removeItem(KEY); } catch (e) {}
+        try { localStorage.removeItem(KEY); } catch (e) {}
+      };
 
       function isProtected(url) {
         return (/\/api\/v1\/admin\//.test(url) || /\/api\/services/.test(url) || /\/api\/admin\/tickets/.test(url)) && !/\/admin\/sms-gateway\/download-apk/.test(url);
@@ -3990,8 +3995,25 @@
       }
 
       window.fetch = authedFetch;
-      return { token: read, ensure: () => (read() ? Promise.resolve() : prompt()) };
+      return {
+        token: read,
+        ensure: () => (read() ? Promise.resolve() : prompt()),
+        logout: () => {
+          clear();
+          window.location.reload();
+        }
+      };
     })();
+
+    function adminLogout() {
+      if (window.__youpiAdminAuth && typeof window.__youpiAdminAuth.logout === 'function') {
+        window.__youpiAdminAuth.logout();
+      } else {
+        try { sessionStorage.removeItem('youpi_admin_token'); } catch (e) {}
+        try { localStorage.removeItem('youpi_admin_token'); } catch (e) {}
+        window.location.reload();
+      }
+    }
 
     const API_BASE = "{{API_BASE_URL}}";
     let currentEnvMode = 'localhost';

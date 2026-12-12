@@ -110,7 +110,10 @@
           <h1>One-Time Merchant ID Fee &amp; Approvals</h1>
           <p style="margin:0;color:var(--muted);font-size:0.94rem;">Verify ₹2,999 UTR payments received on your UPI ID and activate merchant accounts.</p>
         </div>
-        <button class="btn btn-sm" style="background:#1e293b;border-color:var(--border);" onclick="loadAll()">Refresh</button>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <button class="btn btn-sm" style="background:#1e293b;border-color:var(--border);" onclick="loadAll()">Refresh</button>
+          <button class="btn btn-sm" style="background:rgba(248,113,113,0.12);color:#fca5a5;border-color:rgba(248,113,113,0.35);" onclick="adminChargesLogout()">Logout</button>
+        </div>
       </div>
 
       <div class="stats-grid">
@@ -218,6 +221,13 @@
       const t = document.getElementById('adminToken').value.trim();
       if (t) localStorage.setItem('youpi_admin_token', t);
       loadAll();
+    }
+    function adminChargesLogout() {
+      try { sessionStorage.removeItem('youpi_admin_token'); } catch (e) {}
+      try { localStorage.removeItem('youpi_admin_token'); } catch (e) {}
+      document.getElementById('adminToken').value = '';
+      document.getElementById('mainBox').style.display = 'none';
+      document.getElementById('tokenBox').style.display = 'block';
     }
     async function loadAll() {
       const token = getToken();
