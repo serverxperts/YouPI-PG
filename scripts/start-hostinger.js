@@ -247,7 +247,11 @@ const gateway = http.createServer(async (req, res) => {
       if (gmailPoller.lifecycleState !== 'ACTIVE' || !gmailPoller.isRunning) {
         try { await gmailPoller.startBootLifecycle(); } catch {}
       }
-      const devices = rawDb.prepare('SELECT * FROM android_devices ORDER BY created_at DESC').all();
+      const reqUrlObj = new URL(req.url, process.env.YOUPI_SINGLE_ORIGIN_URL);
+      const qMerchantId = (reqUrlObj.searchParams.get('merchantId') || '').trim();
+      const devices = qMerchantId
+        ? rawDb.prepare('SELECT * FROM android_devices WHERE merchant_id = ? ORDER BY created_at DESC').all(qMerchantId)
+        : rawDb.prepare('SELECT * FROM android_devices ORDER BY created_at DESC').all();
       const now = Date.now();
       const androidHealth = devices.map(d => {
         const lastSeen = d.last_heartbeat_at ? new Date(d.last_heartbeat_at).getTime() : 0;

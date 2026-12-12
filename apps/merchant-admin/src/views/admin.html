@@ -4607,13 +4607,14 @@
     // --- LIVE AUTO-POLLING (2.5s) ---
     async function fetchLiveData() {
       try {
-        const qRes = await fetch(`${API_BASE}/api/v1/admin/queue`);
+        const mQuery = `merchantId=${encodeURIComponent(currentMerchantId || '00000000-0000-0000-0000-000000000001')}`;
+        const qRes = await fetch(`${API_BASE}/api/v1/admin/queue?${mQuery}`);
         const qData = await qRes.json();
         renderSlotActive(qData.currentSlot);
         renderSlotProcessing(qData.currentSlot);
         renderQueueTable(qData.queue || []);
 
-        const pRes = await fetch(`${API_BASE}/api/v1/admin/payments`);
+        const pRes = await fetch(`${API_BASE}/api/v1/admin/payments?${mQuery}`);
         const pData = await pRes.json();
         updateKpis(pData.payments || [], qData.queue || []);
 
@@ -5086,7 +5087,8 @@
 
     async function fetchGatewaySettings() {
       try {
-        const upiRes = await fetch(`${API_BASE}/api/v1/admin/upi-settings`);
+        const mId = encodeURIComponent(currentMerchantId || '00000000-0000-0000-0000-000000000001');
+        const upiRes = await fetch(`${API_BASE}/api/v1/admin/upi-settings?merchantId=${mId}`);
         if (upiRes.ok) {
           const upiData = await upiRes.json();
           currentUpiAccounts = upiData.accounts || [];
@@ -5872,7 +5874,8 @@
 
     async function fetchSmsGatewayDevices() {
       try {
-        const res = await fetch(`${API_BASE}/api/v1/admin/sms-gateway/devices`);
+        const mId = encodeURIComponent(currentMerchantId || '00000000-0000-0000-0000-000000000001');
+        const res = await fetch(`${API_BASE}/api/v1/admin/sms-gateway/devices?merchantId=${mId}`);
         if (!res.ok) return;
         const data = await res.json();
         const tbody = document.getElementById('smsDevicesTableBody');
@@ -8038,6 +8041,12 @@
           ${escapeHtml(m.businessName || 'Store')} (${escapeHtml(m.id.substring(0, 8))}...)
         </option>
       `).join('');
+    }
+
+    async function loadMerchantSettings() {
+      await fetchGatewaySettings();
+      await fetchLiveData();
+      await fetchSmsGatewayDevices();
     }
 
     async function onMerchantSwitch(merchantId) {
