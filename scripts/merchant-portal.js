@@ -218,36 +218,40 @@ export async function sendViaOpenWa(db, to, text) {
   if (digits.length === 10) digits = `91${digits}`;
   const chatId = `${digits}@c.us`;
 
-  // Resolve session name (e.g. "rohan-id") to OpenWA UUID if needed
-  let targetSessionId = sessionInput;
-  const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionInput);
-  if (!isUuid) {
-    const listRes = await fetch(`${apiUrl}/sessions`, {
-      headers: { 'X-API-Key': apiKey },
-      signal: AbortSignal.timeout(8000)
-    });
-    if (listRes.ok) {
-      const listJson = await listRes.json();
-      const sessions = Array.isArray(listJson) ? listJson : (listJson.value || listJson.sessions || []);
-      const found = sessions.find((s) => s.name === sessionInput || s.id === sessionInput);
-      if (found?.id) targetSessionId = found.id;
+  try {
+    // Resolve session name (e.g. "rohan-id") to OpenWA UUID if needed
+    let targetSessionId = sessionInput;
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(sessionInput);
+    if (!isUuid) {
+      const listRes = await fetch(`${apiUrl}/sessions`, {
+        headers: { 'X-API-Key': apiKey },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (listRes.ok) {
+        const listJson = await listRes.json();
+        const sessions = Array.isArray(listJson) ? listJson : (listJson.value || listJson.sessions || []);
+        const found = sessions.find((s) => s.name === sessionInput || s.id === sessionInput);
+        if (found?.id) targetSessionId = found.id;
+      }
     }
-  }
 
-  const sendRes = await fetch(`${apiUrl}/sessions/${encodeURIComponent(targetSessionId)}/messages/send-text`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-API-Key': apiKey
-    },
-    body: JSON.stringify({ chatId, text }),
-    signal: AbortSignal.timeout(10000)
-  });
-  const body = await sendRes.json().catch(() => ({}));
-  if (!sendRes.ok) {
-    return { success: false, delivered: false, error: body.message || body.error || `OpenWA HTTP ${sendRes.status}` };
+    const sendRes = await fetch(`${apiUrl}/sessions/${encodeURIComponent(targetSessionId)}/messages/send-text`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-API-Key': apiKey
+      },
+      body: JSON.stringify({ chatId, text }),
+      signal: AbortSignal.timeout(10000)
+    });
+    const body = await sendRes.json().catch(() => ({}));
+    if (!sendRes.ok) {
+      return { success: false, delivered: false, error: body.message || body.error || `OpenWA HTTP ${sendRes.status}` };
+    }
+    return { success: true, delivered: true, provider: 'openwa', sessionId: targetSessionId, data: body };
+  } catch (err) {
+    return { success: false, delivered: false, error: err?.message || 'WhatsApp gateway request failed' };
   }
-  return { success: true, delivered: true, provider: 'openwa', sessionId: targetSessionId, data: body };
 }
 
 const DISPOSABLE_EMAIL_DOMAINS = new Set([
@@ -532,6 +536,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         `*${brandName} — Merchant Signup Verification*\n\nYour WhatsApp verification code is: *${otpCode}*\n\nValid for 10 minutes. Enter this code to continue your Merchant ID registration.`
       );
       if (!waRes?.success) {
+        rawDb.prepare('DELETE FROM merchant_reg_otps WHERE mobile = ?').run(mobile10);
         json(res, 400, { error: 'Could not deliver OTP on WhatsApp. Please ensure this number is active on WhatsApp.' });
         return true;
       }
@@ -806,6 +811,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         `*${brandName} — Account Recovery*\n\nYour password reset OTP is: *${otpCode}*\nLogin Email: ${acc.email}\n\nValid for 5 minutes. Do not share this OTP with anyone.`
       );
       if (!waRes?.success) {
+        rawDb.prepare('DELETE FROM merchant_password_resets WHERE account_id = ?').run(acc.id);
         json(res, 502, { error: waRes?.error || 'Failed to send WhatsApp OTP. Please contact support.' });
         return true;
       }
