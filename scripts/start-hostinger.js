@@ -127,6 +127,46 @@ const gmailRawServer = new GmailObserverServer({ poller: gmailPoller }).createSe
 setTimeout(() => {
   gmailPoller.startBootLifecycle().catch(() => {});
 }, 300);
+
+// Per-merchant background Gmail poller for merchants who connected Gmail in /merchant
+const merchantGmailPollers = new Map();
+async function syncAndPollMerchantGmails() {
+  try {
+    const rows = rawDb.prepare(`
+      SELECT m.id AS merchant_id, m.branding_json, pra.id AS receiving_account_id
+      FROM merchants m
+      JOIN payment_receiving_accounts pra ON pra.merchant_id = m.id AND pra.is_active = 1
+      WHERE m.id != '00000000-0000-0000-0000-000000000001'
+        AND m.branding_json LIKE '%refreshToken%'
+    `).all();
+    for (const r of rows) {
+      let b = {};
+      try { b = r.branding_json ? JSON.parse(r.branding_json) : {}; } catch {}
+      const g = b?.gmailConfig;
+      if (!g?.refreshToken || !g?.clientId || !g?.clientSecret) continue;
+      let poller = merchantGmailPollers.get(r.merchant_id);
+      if (!poller) {
+        poller = new GmailPoller({
+          receivingAccountId: r.receiving_account_id,
+          apiBaseUrl: process.env.YOUPI_SINGLE_ORIGIN_URL
+        });
+        poller.setCredentials(g);
+        merchantGmailPollers.set(r.merchant_id, poller);
+      } else {
+        poller.receivingAccountId = r.receiving_account_id;
+        if (poller.credentials?.refreshToken !== g.refreshToken) {
+          poller.setCredentials(g);
+        }
+      }
+      if (poller.lifecycleState !== 'ACTIVE' || !poller.isRunning) {
+        await poller.startBootLifecycle().catch(() => {});
+      }
+      await poller.pollCycle().catch(() => {});
+    }
+  } catch {}
+}
+setInterval(syncAndPollMerchantGmails, 15000);
+setTimeout(syncAndPollMerchantGmails, 4000);
 const handleMerchantPortal = createMerchantPortalHandler({
   db,
   paymentRawServer,
