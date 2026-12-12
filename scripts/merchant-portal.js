@@ -1075,48 +1075,57 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         json(res, 401, { error: 'Unauthorized' });
         return true;
       }
-      const smsDevices = rawDb.prepare(`
-        SELECT id, device_name, device_model, is_active, last_heartbeat_at, last_observation_at, created_at
-        FROM android_devices
-        WHERE merchant_id = ? AND is_active = 1
-        ORDER BY created_at DESC
-      `).all(acc.merchant_id).map((d) => ({
-        id: d.id,
-        deviceName: d.device_name || 'Android Device',
-        deviceModel: d.device_model || 'Android',
-        lastHeartbeatAt: d.last_heartbeat_at,
-        lastObservationAt: d.last_observation_at,
-        online: Boolean(d.last_heartbeat_at && (Date.now() - new Date(d.last_heartbeat_at + (d.last_heartbeat_at.endsWith('Z') ? '' : 'Z')).getTime() < 300000))
-      }));
+      try {
+        const smsDevices = rawDb.prepare(`
+          SELECT id, device_name, device_model, is_active, last_heartbeat_at, last_observation_at, created_at
+          FROM android_devices
+          WHERE merchant_id = ? AND is_active = 1
+          ORDER BY created_at DESC
+        `).all(acc.merchant_id).map((d) => {
+          const hb = d.last_heartbeat_at ? String(d.last_heartbeat_at) : '';
+          const hbTime = hb ? new Date(hb.endsWith('Z') ? hb : (hb + 'Z')).getTime() : 0;
+          return {
+            id: d.id,
+            deviceName: d.device_name || 'Android Device',
+            deviceModel: d.device_model || 'Android',
+            lastHeartbeatAt: d.last_heartbeat_at || null,
+            lastObservationAt: d.last_observation_at || null,
+            online: Boolean(hbTime && Number.isFinite(hbTime) && (Date.now() - hbTime < 300000))
+          };
+        });
 
-      const upiRow = rawDb.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
-      const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
-      const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
-      let branding = {};
-      let defBranding = {};
-      try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
-      try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
-      const gCfg = branding.gmailConfig || {};
-      const pGCfg = defBranding.gmailConfig || {};
+        const upiRow = rawDb.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
+        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
+        const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+        let branding = {};
+        let defBranding = {};
+        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+        try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+        const gCfg = branding.gmailConfig || {};
+        const pGCfg = defBranding.gmailConfig || {};
 
-      json(res, 200, {
-        merchantId: acc.merchant_id,
-        receivingAccountId: upiRow?.id || '',
-        sms: {
-          devices: smsDevices,
-          ingestUrl: `${singleOrigin}/api/v1/pollers/android/events`,
-          heartbeatUrl: `${singleOrigin}/api/v1/pollers/android/heartbeat`,
-          pairUrl: `${singleOrigin}/api/v1/pollers/android/pair`
-        },
-        gmail: {
-          connected: Boolean(gCfg.refreshToken),
-          connectedEmail: gCfg.connectedEmail || '',
-          status: gCfg.refreshToken ? (gCfg.status || 'CONNECTED') : 'DISCONNECTED',
-          lastTestedAt: gCfg.lastTestedAt || null,
-          oauthAvailable: Boolean(pGCfg.clientId && pGCfg.clientSecret),
-          webhookIngestUrl: `${singleOrigin}/api/v1/pollers/events`
-        }
-      });
+        json(res, 200, {
+          merchantId: acc.merchant_id,
+          receivingAccountId: upiRow?.id || '',
+          sms: {
+            devices: smsDevices,
+            ingestUrl: `${singleOrigin}/api/v1/pollers/android/events`,
+            heartbeatUrl: `${singleOrigin}/api/v1/pollers/android/heartbeat`,
+            pairUrl: `${singleOrigin}/api/v1/pollers/android/pair`
+          },
+          gmail: {
+            connected: Boolean(gCfg.refreshToken),
+            connectedEmail: gCfg.connectedEmail || '',
+            status: gCfg.refreshToken ? (gCfg.status || 'CONNECTED') : 'DISCONNECTED',
+            lastTestedAt: gCfg.lastTestedAt || null,
+            oauthAvailable: Boolean(pGCfg.clientId && pGCfg.clientSecret),
+            webhookIngestUrl: `${singleOrigin}/api/v1/pollers/events`
+          }
+        });
+      } catch (err) {
+        console.error('[MerchantObserversError]', err);
+        json(res, 500, { error: err?.message || 'Failed to load observers' });
+      }
       return true;
     }
 

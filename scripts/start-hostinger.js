@@ -315,6 +315,10 @@ const gateway = http.createServer(async (req, res) => {
       return paymentRawServer.emit('request', req, res);
     }
 
+    if (pathname.startsWith('/fonts/')) {
+      return adminRawServer.emit('request', req, res);
+    }
+
     if (
       pathname === '/admin' ||
       pathname.startsWith('/admin/') ||
