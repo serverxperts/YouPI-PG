@@ -133,15 +133,15 @@ const merchantGmailPollers = new Map();
 async function syncAndPollMerchantGmails() {
   try {
     const rows = rawDb.prepare(`
-      SELECT m.id AS merchant_id, m.branding_json, pra.id AS receiving_account_id
+      SELECT m.id AS merchant_id, m.branding, pra.id AS receiving_account_id
       FROM merchants m
       JOIN payment_receiving_accounts pra ON pra.merchant_id = m.id AND pra.is_active = 1
       WHERE m.id != '00000000-0000-0000-0000-000000000001'
-        AND m.branding_json LIKE '%refreshToken%'
+        AND m.branding LIKE '%refreshToken%'
     `).all();
     for (const r of rows) {
       let b = {};
-      try { b = r.branding_json ? JSON.parse(r.branding_json) : {}; } catch {}
+      try { b = r.branding ? JSON.parse(r.branding) : {}; } catch {}
       const g = b?.gmailConfig;
       if (!g?.refreshToken || !g?.clientId || !g?.clientSecret) continue;
       let poller = merchantGmailPollers.get(r.merchant_id);

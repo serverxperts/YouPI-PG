@@ -1095,12 +1095,12 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         });
 
         const upiRow = rawDb.prepare('SELECT id FROM payment_receiving_accounts WHERE merchant_id = ? AND is_active = 1 LIMIT 1').get(acc.merchant_id);
-        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
-        const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+        const mRow = rawDb.prepare('SELECT branding FROM merchants WHERE id = ?').get(acc.merchant_id);
+        const defRow = rawDb.prepare("SELECT branding FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
         let branding = {};
         let defBranding = {};
-        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
-        try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+        try { branding = mRow?.branding ? JSON.parse(mRow.branding) : {}; } catch {}
+        try { defBranding = defRow?.branding ? JSON.parse(defRow.branding) : {}; } catch {}
         const gCfg = branding.gmailConfig || {};
         const pGCfg = defBranding.gmailConfig || {};
 
@@ -1183,20 +1183,20 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
       }
       const body = await readJsonBody(req);
       if (body.action === 'disconnect') {
-        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(acc.merchant_id);
+        const mRow = rawDb.prepare('SELECT branding FROM merchants WHERE id = ?').get(acc.merchant_id);
         let branding = {};
-        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+        try { branding = mRow?.branding ? JSON.parse(mRow.branding) : {}; } catch {}
         delete branding.gmailConfig;
-        rawDb.prepare('UPDATE merchants SET branding_json = ?, updated_at = datetime(\'now\') WHERE id = ?')
+        rawDb.prepare('UPDATE merchants SET branding = ?, updated_at = datetime(\'now\') WHERE id = ?')
           .run(JSON.stringify(branding), acc.merchant_id);
         json(res, 200, { success: true });
         return true;
       }
 
       if (body.action === 'get_oauth_url') {
-        const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+        const defRow = rawDb.prepare("SELECT branding FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
         let defBranding = {};
-        try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+        try { defBranding = defRow?.branding ? JSON.parse(defRow.branding) : {}; } catch {}
         const clientId = defBranding?.gmailConfig?.clientId || process.env.GMAIL_CLIENT_ID || '';
         const clientSecret = defBranding?.gmailConfig?.clientSecret || process.env.GMAIL_CLIENT_SECRET || '';
         if (!clientId || !clientSecret) {
@@ -1231,9 +1231,9 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
         res.end(`<h2>Google OAuth Error</h2><p>${String(oauthErr || 'Missing authorization code').replace(/[&<>]/g, '')}</p>`);
         return true;
       }
-      const defRow = rawDb.prepare("SELECT branding_json FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
+      const defRow = rawDb.prepare("SELECT branding FROM merchants WHERE id = '00000000-0000-0000-0000-000000000001'").get();
       let defBranding = {};
-      try { defBranding = defRow?.branding_json ? JSON.parse(defRow.branding_json) : {}; } catch {}
+      try { defBranding = defRow?.branding ? JSON.parse(defRow.branding) : {}; } catch {}
       const clientId = defBranding?.gmailConfig?.clientId || process.env.GMAIL_CLIENT_ID || '';
       const clientSecret = defBranding?.gmailConfig?.clientSecret || process.env.GMAIL_CLIENT_SECRET || '';
       const redirectUri = process.env.GMAIL_REDIRECT_URI || `${singleOrigin}/oauth/callback`;
@@ -1261,9 +1261,9 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
           if (uRes.ok) userEmail = (await uRes.json()).email || '';
         } catch {}
 
-        const mRow = rawDb.prepare('SELECT branding_json FROM merchants WHERE id = ?').get(parsed.merchantId);
+        const mRow = rawDb.prepare('SELECT branding FROM merchants WHERE id = ?').get(parsed.merchantId);
         let branding = {};
-        try { branding = mRow?.branding_json ? JSON.parse(mRow.branding_json) : {}; } catch {}
+        try { branding = mRow?.branding ? JSON.parse(mRow.branding) : {}; } catch {}
         branding.gmailConfig = {
           ...(branding.gmailConfig || {}),
           clientId,
@@ -1274,7 +1274,7 @@ export function createMerchantPortalHandler({ db, paymentRawServer, gmailPoller 
           status: 'CONNECTED',
           lastTestedAt: new Date().toISOString()
         };
-        rawDb.prepare('UPDATE merchants SET branding_json = ?, updated_at = datetime(\'now\') WHERE id = ?')
+        rawDb.prepare('UPDATE merchants SET branding = ?, updated_at = datetime(\'now\') WHERE id = ?')
           .run(JSON.stringify(branding), parsed.merchantId);
 
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS });
