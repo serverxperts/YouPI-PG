@@ -978,10 +978,14 @@ export function registerAdminRoutes(server, ctx) {
       return;
     }
     const newApiKey = `yp_live_${crypto.randomBytes(16).toString('hex')}`;
-    ctx.merchantRepo.update(merchant.id, { apiKey: newApiKey });
+    ctx.merchantRepo.update(merchant.id, {
+      apiKey: newApiKey,
+      branding: { ...(merchant.branding || {}), merchantApiKey: newApiKey }
+    });
     HttpServer.json(res, 200, {
       merchantId: merchant.id,
       apiKey: newApiKey,
+      merchantKey: newApiKey,
       message: 'Merchant API key successfully rotated'
     });
   });

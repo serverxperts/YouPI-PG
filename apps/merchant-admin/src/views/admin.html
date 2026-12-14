@@ -8181,6 +8181,9 @@
           return;
         }
         showAdminToast('API key rotated successfully!', true);
+        const generatedKey = data.apiKey || data.merchantKey || '';
+        const keyInput = document.getElementById('settingMerchantApiKey');
+        if (keyInput && generatedKey) keyInput.value = generatedKey;
         renderMerchantCredentials(data);
         await fetchMerchantsList();
       } catch (err) {
