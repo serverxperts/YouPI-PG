@@ -49,8 +49,12 @@ process.env.YOUPI_ALLOW_DEV_TOOLS = 'false';
 process.env.YOUPI_EXPOSE_DEV_OTP = 'false';
 process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS = process.env.YOUPI_ALLOW_PRIVATE_WEBHOOKS || 'false';
 process.env.YOUPI_ENFORCE_OBSERVER_HEALTH = process.env.YOUPI_ENFORCE_OBSERVER_HEALTH || 'false';
-if (!process.env.YOUPI_ALLOWED_RETURN_ORIGINS) {
-  process.env.YOUPI_ALLOWED_RETURN_ORIGINS = [process.env.YOUPI_SINGLE_ORIGIN_URL, 'https://whatsmsg.in'].filter(Boolean).join(',');
+{
+  const cur = String(process.env.YOUPI_ALLOWED_RETURN_ORIGINS || '').split(/[\s,]+/).map(s => s.trim()).filter(Boolean);
+  for (const orig of [process.env.YOUPI_SINGLE_ORIGIN_URL, 'https://whatsmsg.in']) {
+    if (orig && !cur.includes(orig)) cur.push(orig);
+  }
+  process.env.YOUPI_ALLOWED_RETURN_ORIGINS = cur.join(',');
 }
 process.env.USE_SQLITE_FALLBACK = 'true';
 process.env.SQLITE_DB_PATH = process.env.SQLITE_DB_PATH || path.join(dataDir, 'youpi_pg.sqlite');
