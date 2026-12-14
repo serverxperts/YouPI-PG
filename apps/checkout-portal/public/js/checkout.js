@@ -1483,7 +1483,7 @@
         const res = await fetch(`${API_BASE}/api/v1/checkout/${PAYMENT_ID}/state`, { headers });
         const data = await res.json().catch(() => ({}));
 
-        if (res.status === 409 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_SIGNATURE_INVALID'].includes(data.code)) {
+        if (res.status === 409 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_SIGNATURE_INVALID', 'DEVICE_TOKEN_INVALID', 'DEVICE_CREDENTIALS_REQUIRED', 'DEVICE_CREDENTIALS_INVALID'].includes(data.code || data.error)) {
           await DeviceIdentity.clearStoredIdentity();
           return loadState(true);
         }
@@ -2642,7 +2642,7 @@
         });
 
         const data = await res.json();
-        if (res.status === 401 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_CREDENTIALS_INVALID'].includes(data.error)) {
+        if (res.status === 401 && !isRetry && ['DEVICE_NOT_REGISTERED', 'DEVICE_TOKEN_MISMATCH', 'DEVICE_TOKEN_MISSING', 'DEVICE_CREDENTIALS_INVALID', 'DEVICE_TOKEN_INVALID', 'DEVICE_CREDENTIALS_REQUIRED', 'DEVICE_SIGNATURE_INVALID'].includes(data.error || data.code)) {
           await DeviceIdentity.clearStoredIdentity();
           return handleEndAndStartNewPayment(true);
         }
