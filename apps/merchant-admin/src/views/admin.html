@@ -4712,8 +4712,9 @@
       let singleVerify = 0;
       let dualVerify = 0;
 
+      const SUCCESS_STATUSES = new Set(['RECONCILED', 'SUCCESS', 'OBSERVED_SUCCESS', 'PAID', 'COMPLETED', 'VERIFIED']);
       payments.forEach(p => {
-        if (p.status === 'RECONCILED' || p.status === 'SUCCESS') {
+        if (SUCCESS_STATUSES.has(p.status)) {
           successCount++;
           successVol += Number(p.amountPaise);
           if (p.verificationLevel >= 2) dualVerify++;
@@ -4758,7 +4759,8 @@
     // --- COUNTER DESK (POS CASHIER) ---
     async function fetchCounterPayments() {
       try {
-        const res = await fetch(`${API_BASE}/api/v1/admin/payments`);
+        const mQuery = `merchantId=${encodeURIComponent(currentMerchantId || '00000000-0000-0000-0000-000000000001')}`;
+        const res = await fetch(`${API_BASE}/api/v1/admin/payments?${mQuery}`);
         const data = await res.json();
         renderCounterDesk(data.payments || []);
       } catch (e) { }
@@ -4894,7 +4896,8 @@
     // --- TRANSACTIONS LEDGER ---
     async function fetchPaymentsLedger() {
       try {
-        const res = await fetch(`${API_BASE}/api/v1/admin/payments`);
+        const mQuery = `merchantId=${encodeURIComponent(currentMerchantId || '00000000-0000-0000-0000-000000000001')}`;
+        const res = await fetch(`${API_BASE}/api/v1/admin/payments?${mQuery}`);
         const data = await res.json();
         const tbody = document.getElementById('paymentsLedgerTbody');
         if (!tbody) return;
@@ -4920,7 +4923,7 @@
             <td><code>${p.id}</code></td>
             <td>₹${(Number(p.amountPaise) / 100).toFixed(2)}</td>
             <td>${escapeHtmlValue(p.method)}</td>
-            <td><span class="badge ${p.status === 'RECONCILED' || p.status === 'SUCCESS' ? 'badge-success' : (p.status === 'OBSERVED_SUCCESS' ? 'badge-warning' : (p.status === 'MANUAL_REVIEW' ? 'badge-danger' : (p.status === 'ACTIVE' ? 'badge-info' : 'badge-danger')))}">${escapeHtmlValue(p.status === 'OBSERVED_SUCCESS' ? 'Observed (not reconciled)' : p.status)}</span></td>
+            <td><span class="badge ${p.status === 'RECONCILED' || p.status === 'SUCCESS' || p.status === 'OBSERVED_SUCCESS' ? 'badge-success' : (p.status === 'MANUAL_REVIEW' ? 'badge-danger' : (p.status === 'ACTIVE' ? 'badge-info' : 'badge-danger'))}">${escapeHtmlValue(p.status === 'OBSERVED_SUCCESS' ? 'SUCCEEDED' : p.status)}</span></td>
             <td>${verifyBadge}</td>
             <td>${sourcesChips}</td>
             <td>${escapeHtmlValue(new Date(p.createdAt).toLocaleTimeString())}</td>
